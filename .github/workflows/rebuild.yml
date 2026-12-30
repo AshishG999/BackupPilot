@@ -1,0 +1,123 @@
+name: Weekly security rebuild
+
+# Rebuilds the latest released version every week so Debian security fixes
+# (base image, PostgreSQL/MariaDB client libraries) reach Docker Hub without a new release.
+# The source is the latest v*.*.* tag, so the image contents only change by package updates.
+# It only publishes when the current image has upgradable packages, or when run by hand with "force".
+# Requires the same secrets as the Release workflow: DOCKERHUB_USERNAME and DOCKERHUB_TOKEN.
+on:
+  schedule:
+    - cron: '17 3 * * 1' # Mondays 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild and publish even if no package updates are pending
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rebuild
+  cancel-in-progress: false
+
+env:
+  IMAGE: ashishg997/backuppilot
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find latest release tag
+        id: tag
+        run: |
+          tag=$(git tag --list 'v*.*.*' --sort=-v:refname | head -n1)
+          test -n "$tag" || { echo "no release tag found"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          git checkout --quiet "$tag"
+          echo "Rebuilding $tag"
+
+      - name: Check for pending security updates in the published image
+        id: check
+        run: |
+          if [ "${{ inputs.force }}" = "true" ]; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"; echo "Forced rebuild"; exit 0
+          fi
+          updates=$(docker run --rm --pull always --user root --entrypoint sh "$IMAGE:${{ steps.tag.outputs.version }}" \
+            -c 'apt-get update -qq >/dev/null && apt list --upgradable 2>/dev/null | grep -v "^Listing" || true')
+          if [ -n "$updates" ]; then
+            echo "Pending updates:"; echo "$updates"
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Image is up to date; nothing to publish."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.check.outputs.needed == 'true'
+        uses: docker/setup-qemu-action@v3
+      - if: steps.check.outputs.needed == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build for smoke test (amd64)
+        if: steps.check.outputs.needed == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          pull: true
+          no-cache: true
+          load: true
+          tags: backuppilot:smoke
+          build-args: BACKUPPILOT_VERSION=${{ steps.tag.outputs.version }}
+
+      - name: Smoke test
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          set -eux
+          docker run --rm backuppilot:smoke version
+          for v in 14 15 16 17 18; do docker run --rm backuppilot:smoke /usr/lib/postgresql/$v/bin/pg_dump --version; done
+          docker run --rm backuppilot:smoke mariadb-dump --version
+          docker run --rm backuppilot:smoke mongodump --version
+          id=$(docker run -d backuppilot:smoke)
+          for _ in $(seq 1 30); do
+            docker exec "$id" backuppilot healthcheck && break
+            sleep 2
+          done
+          docker exec "$id" backuppilot healthcheck
+          docker rm -f "$id"
+
+      - if: steps.check.outputs.needed == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - id: meta
+        if: steps.check.outputs.needed == 'true'
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=true
+          tags: |
+            type=semver,pattern={{version}},value=${{ steps.tag.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.tag.outputs.tag }}
+            type=semver,pattern={{major}},value=${{ steps.tag.outputs.tag }}
+
+      - name: Build and publish (amd64 + arm64)
+        if: steps.check.outputs.needed == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          pull: true
+          no-cache: true
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: BACKUPPILOT_VERSION=${{ steps.tag.outputs.version }}

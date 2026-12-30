@@ -4,6 +4,9 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ## [Unreleased]
 
+### Added
+- Weekly security rebuild workflow: republishes the latest release with current Debian security updates when any are pending (multi-arch, smoke-tested first).
+
 ## [1.0.1] - 2026-12-30
 
 ### Security

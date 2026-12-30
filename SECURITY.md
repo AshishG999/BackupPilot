@@ -7,7 +7,7 @@
 | 1.x (latest minor) | ✅ security fixes |
 | older | ❌ please upgrade |
 
-The Docker image is rebuilt for every release and whenever its base image (`debian:trixie-slim`) or bundled client tools (PostgreSQL, MariaDB, MongoDB Database Tools) receive security updates.
+The Docker image is rebuilt for every release. A weekly automated rebuild (`.github/workflows/rebuild.yml`) republishes the latest release whenever Debian ships security updates for the base image (`debian:trixie-slim`) or the bundled PostgreSQL and MariaDB client libraries, so fixes arrive without a new version number.
 
 ## Reporting a vulnerability
 
