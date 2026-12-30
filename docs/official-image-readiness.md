@@ -28,7 +28,7 @@ The program is **free**. It costs maintenance commitment, not money. Docker buil
 | Docs PR exists? | ✅ ready | Files prepared in `docs/official-image/backuppilot/`; open together with the library PR. |
 | Dockerization review (best practices, cache gotchas) | ✅ ready | See §2. |
 | 2+ official-images maintainer reviews | ⏳ | Happens after submission. |
-| Existing official images considered as a base? | ✅ | Built `FROM node`, `FROM golang`, runtime `FROM debian:bookworm-slim` (all official). |
+| Existing official images considered as a base? | ✅ | Built `FROM node`, `FROM golang`, runtime `FROM debian:trixie-slim` (all official). |
 | `FROM scratch` tarball rules | n/a | |
 | Passes current tests + simple new tests | ✅ expected | Image is a long-running service; `docker run backuppilot bash`, `--help`, `version` work. CI runs 47 end-to-end checks against real databases. |
 
@@ -36,17 +36,17 @@ The program is **free**. It costs maintenance commitment, not money. Docker buil
 
 | Guideline | How BackupPilot meets it |
 |---|---|
-| **Only official images** (no `# syntax=` frontend, no third-party bases) | `node:22-bookworm-slim`, `golang:1.26-bookworm`, `debian:bookworm-slim`. The `# syntax=` line and BuildKit cache mounts were removed. |
-| **Verify every download** | PGDG apt key is checked against its **full fingerprint** `B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8` and used via `signed-by=`. Debian packages are verified by apt. MongoDB Tools `.deb` is checked against an **embedded SHA-256 per architecture** (`sha256sum --strict --check`). |
-| Signatures where published | MongoDB publishes `.sig` files, but its signing key `D4E45C292A5C94962F0D10E13132835C1D925D5B` is **not** on keys.openpgp.org, keyserver.ubuntu.com or pgp.mongodb.com, so the signature can't be checked. The guidelines accept https + embedded checksum in that case (documented in the Dockerfile). |
-| **Repeatability**: pin the main software | App version via `BACKUPPILOT_VERSION`; `go.sum` and `package-lock.json` lock dependencies (`go mod verify`, `npm ci`); `MONGO_TOOLS_VERSION` and PostgreSQL majors pinned. |
+| **Only official images** (no `# syntax=` frontend, no third-party bases) | `node:22-trixie-slim`, `golang:1.27-trixie`, `debian:trixie-slim`. The `# syntax=` line and BuildKit cache mounts were removed. |
+| **Verify every download** | PGDG apt key is checked against its **full fingerprint** `B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8` in a throwaway stage (gnupg never reaches the runtime image) and used via `signed-by=`. Debian packages are verified by apt. MongoDB Database Tools are **built from source** at a pinned upstream commit (`99fd6bc7…`, checked with `git rev-parse`), Go modules verified by `go.sum`. |
+| Signatures where published | Not applicable any more: no prebuilt binaries are downloaded. (MongoDB's `.deb` signing key `D4E45C29…1D925D5B` isn't published on any keyserver, which is one reason the tools are now built from source.) |
+| **Repeatability**: pin the main software | App version via `BACKUPPILOT_VERSION`; `go.sum` and `package-lock.json` lock dependencies (`go mod verify`, `npm ci`); MongoDB tools pinned by version + commit, and their patched `golang.org/x` modules by exact version; PostgreSQL majors pinned. |
 | **init / PID 1** | `tini` (Debian package) is PID 1; it reaps the `pg_dump`/`mysqldump`/`mongodump` children and forwards signals. Clean stop measured at 0.2 s. |
 | **Consistency**: `docker run image bash` | `ENTRYPOINT ["tini","--","docker-entrypoint.sh"]`, `CMD ["backuppilot"]`; the entrypoint runs any other command via `exec "$@"`. Subcommands work directly: `docker run backuppilot version`. |
 | **Privileges** | Starts as root only to `chown` `/data` and `/backups`, then `setpriv` drops to UID 10001 (gosu-style, using util-linux, which is already in the base). `--user 10001:10001` is supported; never needs `--privileged`. |
 | **Clarity**: logic in `RUN`, small entrypoint | The entrypoint is 25 lines (subcommand shortcut + ownership fix + privilege drop). |
-| **Arch detection via `dpkg --print-architecture`** | Used for the MongoDB package selection. |
+| **Arch detection** | All Go binaries are cross-compiled with `TARGETARCH` (BuildKit) and fall back to a native build without it; no per-arch downloads remain. |
 | **Cacheability**: specific `COPY` paths, stable layers first | User/group, then system packages, then DB clients, then the app binary. |
-| Multi-arch | `Architectures: amd64, arm64v8` (subset of `debian:bookworm-slim`). Go cross-compiles natively when built with BuildKit and falls back to a native build without it. |
+| Multi-arch | `Architectures: amd64, arm64v8` (subset of `debian:trixie-slim`). Go cross-compiles natively when built with BuildKit and falls back to a native build without it. |
 
 ## 3. Blockers that need your decision
 
@@ -97,3 +97,15 @@ Dockerfile, docker-entrypoint.sh       (reviewed against §2)
 SECURITY.md, CONTRIBUTING.md, CHANGELOG.md, VERSION
 .github/workflows/ci.yml, release.yml
 ```
+
+## 8. Vulnerability scan (Docker Scout)
+
+| Image | Critical | High | Medium | Low | Unspecified |
+|---|---|---|---|---|---|
+| `ashishg997/backuppilot:1.0.0` (Debian 12, MongoDB prebuilt tools) | 2 | 30 | 39 | 55 | 6 |
+| **`backuppilot:1.0.1`** (Debian 13, tools built from source) | **2** | **5** | **12** | **36** | **3** |
+| reference: official `debian:trixie-slim` | 2 | 1 | 10 | 66 | 9 |
+| reference: official `postgres:18-trixie` | 12 | 57 | 75 | 139 | 9 |
+
+All remaining findings are Debian packages with **no fixed version published by Debian** (perl-base, krb5 via libpq, glibc, openldap…). They're picked up automatically on rebuild once Debian ships fixes. The image contains no Go or MongoDB-tools findings.
+

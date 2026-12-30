@@ -7,7 +7,7 @@
 | 1.x (latest minor) | ✅ security fixes |
 | older | ❌ please upgrade |
 
-The Docker image is rebuilt for every release and whenever its base image (`debian:bookworm-slim`) or bundled client tools (PostgreSQL, MariaDB, MongoDB Database Tools) receive security updates.
+The Docker image is rebuilt for every release and whenever its base image (`debian:trixie-slim`) or bundled client tools (PostgreSQL, MariaDB, MongoDB Database Tools) receive security updates.
 
 ## Reporting a vulnerability
 

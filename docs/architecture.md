@@ -4,13 +4,13 @@
 
 | Layer | Choice | Why this, not the alternatives |
 |---|---|---|
-| Backend | **Go 1.26**, `net/http` + `chi` | Compiles to one static binary (~7.5 MiB idle RAM in our test vs ~178 MiB for Databasus, or a JVM). First-class AWS/GCS SDKs. `io.Pipe` streaming without buffering. Memory-safe. |
+| Backend | **Go 1.27**, `net/http` + `chi` | Compiles to one static binary (~7.5 MiB idle RAM in our test vs ~178 MiB for Databasus, or a JVM). First-class AWS/GCS SDKs. `io.Pipe` streaming without buffering. Memory-safe. |
 | State | **SQLite (WAL)** via `modernc.org/sqlite` (pure Go, `CGO_ENABLED=0`) | No second database container (PG Back Web / Databasus trap). One file, trivially backed up and exported. A single writer connection avoids `SQLITE_BUSY`. |
 | Scheduler | `robfig/cron/v3` in-process | Presets map to cron; custom cron supported; timezone via `TZ`. |
 | Crypto | stdlib AES-256-GCM, `x/crypto/argon2` | Audited primitives only; no custom ciphers. |
 | Compression | `klauspost/compress` (zstd, gzip) | zstd ≈ gzip -9 ratio at several times the speed. |
 | Frontend | **React 19 + TypeScript + Vite + Tailwind v4**, embedded with `go:embed` | One process, no Nginx/Node at runtime. ~109 KB gzipped JS. Strict CSP compatible (no inline scripts). |
-| Image | `debian:bookworm-slim` + PGDG `postgresql-client-14…18`, `mariadb-client`, MongoDB Database Tools 100.x | Official, signed packages; amd64 + arm64. Non-root uid 10001. |
+| Image | `debian:trixie-slim` + PGDG `postgresql-client-14…18`, `mariadb-client`, MongoDB Database Tools 100.x built from source with current Go | Official, signed packages; amd64 + arm64. Non-root uid 10001. |
 
 ## Data model (SQLite)
 

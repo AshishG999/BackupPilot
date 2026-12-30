@@ -112,7 +112,7 @@ mongorestore --archive=shop.archive --drop                       # MongoDB
 
 ```bash
 # backend (Go 1.26) — no local Go needed:
-docker run --rm -v "$PWD":/src -w /src golang:1.26-bookworm go test ./...
+docker run --rm -v "$PWD":/src -w /src golang:1.27-trixie go test ./...
 # frontend
 cd web && npm ci && npm run dev        # proxies /api to :8080
 # full image

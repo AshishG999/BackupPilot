@@ -17,7 +17,7 @@ Security problems: see [SECURITY.md](SECURITY.md). Please don't report them in p
 cd web && npm ci && npm run dev
 
 # backend tests (no local Go needed)
-docker run --rm -v "$PWD":/src -w /src golang:1.26-bookworm go test ./...
+docker run --rm -v "$PWD":/src -w /src golang:1.27-trixie go test ./...
 
 # full image + end-to-end tests against real databases
 docker build -t backuppilot:latest .

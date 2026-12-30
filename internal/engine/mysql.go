@@ -96,6 +96,11 @@ func (m *MySQL) optionFile(c *Conn) string {
 		b.WriteString("ssl\nskip-ssl-verify-server-cert\n")
 	case "verify", "verify-full", "true":
 		b.WriteString("ssl\nssl-verify-server-cert\n")
+	default:
+		// "preferred": use TLS when the server offers it, without requiring a trusted
+		// certificate (MySQL servers ship self-signed certs by default). MariaDB
+		// client >= 11.4 verifies by default, which would break this mode.
+		b.WriteString("skip-ssl-verify-server-cert\n")
 	}
 	return b.String()
 }
