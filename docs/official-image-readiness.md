@@ -14,7 +14,7 @@ The program is **free**. It costs maintenance commitment, not money. Docker buil
 | Library definition file generator | ✅ done (`generate-stackbrew-library.sh`) |
 | CI + tag-based releases | ✅ done (`.github/workflows/`) |
 | OSI-approved LICENSE file | ✅ done (MIT) |
-| **Git repository object format** | ⚠️ **likely blocker**: repo uses SHA-256 commits |
+| **Git repository object format** | ✅ standard SHA-1 (converted from SHA-256) |
 | Maturity / adoption | ⏳ needs time: releases, users, issue activity |
 
 ## 1. NEW-IMAGE-CHECKLIST, item by item
@@ -53,9 +53,8 @@ The program is **free**. It costs maintenance commitment, not money. Docker buil
 ### 3.1 License ✅ resolved
 MIT, in `LICENSE`.
 
-### 3.2 SHA-256 Git repository (very likely a blocker)
-`github.com/AshishG999/BackupPilot` was created with Git's newer **SHA-256 object format**, so commit IDs are 64 hex characters. The official-images `GitCommit:` field and the `bashbrew` build tool are documented and used everywhere with 40-hex SHA-1 commits; nothing indicates SHA-256 repositories are supported. Much other tooling is also unproven with SHA-256 repos: GitHub Actions checkout, Dependabot, many CI and security scanners.
-→ **Recommended action:** recreate the GitHub repository in the standard SHA-1 format, then re-push. This is irreversible for existing commit IDs and links, so it must be done deliberately and before the first official release. Only two commits exist today, so this is the cheapest time to do it.
+### 3.2 Git object format ✅ resolved
+The repository was first created with Git's SHA-256 object format, which `bashbrew` (40-hex `GitCommit:`) and GitHub Actions `actions/checkout` don't support. It was recreated in the standard SHA-1 format with identical history.
 
 ### 3.3 Maintainer identity
 The library file needs `Name <email> (@github)`. It currently says `Ashish G <ashishgholap987@gmail.com> (@AshishG999)`.
