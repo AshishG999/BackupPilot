@@ -7,6 +7,8 @@ Back up PostgreSQL, MySQL, MariaDB and MongoDB to local disk, Amazon S3 (and R2/
 2. **Storage:** local folder, S3 or GCS. Pick one or several.
 3. **Schedule & retention:** hourly, twice a day, daily, weekly, monthly, yearly or a cron expression, and how many backups to keep.
 
+Docker image: [`ashishg997/backuppilot`](https://hub.docker.com/r/ashishg997/backuppilot) (amd64 + arm64).
+
 See [docs/competitor-analysis.md](docs/competitor-analysis.md) for how this compares to Databasus, PG Back Web, db-backup and others, and [docs/architecture.md](docs/architecture.md) for the design.
 
 ---

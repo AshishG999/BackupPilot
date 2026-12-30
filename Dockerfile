@@ -7,7 +7,8 @@ ARG GO_VERSION=1.26
 ARG NODE_VERSION=22
 
 # ---------- 1. web UI ----------
-FROM node:${NODE_VERSION}-bookworm-slim AS web
+# Build stages run on the build machine's native arch and cross-compile (fast multi-arch builds).
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm-slim AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -15,15 +16,16 @@ COPY web/ ./
 RUN npm run build
 
 # ---------- 2. Go binary (pure Go, CGO disabled, static) ----------
-FROM golang:${GO_VERSION}-bookworm AS build
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 COPY --from=web /web/dist ./web/dist
 ARG VERSION=1.0.0
+ARG TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/backuppilot ./cmd/backuppilot
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/backuppilot ./cmd/backuppilot
 
 # ---------- 3. runtime with all client tools ----------
 FROM debian:bookworm-slim
