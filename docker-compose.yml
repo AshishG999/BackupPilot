@@ -1,0 +1,45 @@
+# BackupPilot — production compose file.
+#   docker compose up -d
+#   docker compose logs backuppilot   # shows the one-time admin password on first start
+services:
+  backuppilot:
+    image: ashishg997/backuppilot:latest
+    build: .
+    container_name: backuppilot
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"   # bind to localhost; put a TLS reverse proxy in front for remote access
+    environment:
+      TZ: UTC                    # schedules run in this timezone, e.g. Asia/Kolkata
+      # ENCRYPTION_KEY: ""       # optional: 32-byte key (openssl rand -base64 32). Default: generated into /data/secret.key
+      # ADMIN_PASSWORD: ""       # optional initial admin password (must be changed at first login)
+      # COOKIE_SECURE: "true"    # set when served over HTTPS
+      # TRUST_PROXY: "true"      # when behind a reverse proxy (uses X-Forwarded-For for login throttling)
+      # MAX_CONCURRENT_BACKUPS: "2"
+    volumes:
+      - backuppilot-data:/data           # settings DB + master key — back this up!
+      - backuppilot-backups:/backups     # local destinations live under /backups
+      # or a host folder (must be writable by uid 10001):  mkdir -p ./backups && sudo chown 10001:10001 ./backups
+      # - ./backups:/backups
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # reach databases running on the Docker host
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777          # only tiny credential files; dumps are streamed, never staged
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    # To back up databases in other compose projects, attach their networks:
+    # networks: [default, myapp_default]
+
+volumes:
+  backuppilot-data:
+  backuppilot-backups:
+
+# networks:
+#   myapp_default:
+#     external: true

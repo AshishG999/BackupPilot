@@ -1,0 +1,33 @@
+# End-to-end test stack: BackupPilot + real databases + MinIO (S3).
+#   docker compose -f test/docker-compose.e2e.yml up -d && bash test/e2e.sh
+name: bp-e2e
+services:
+  backuppilot:
+    image: backuppilot:latest
+    ports: ["18080:8080"]
+    environment:
+      ADMIN_PASSWORD: "InitialPass-123"
+      STALL_TIMEOUT: "2m"
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  pg16:
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD: "pg-p@ss:w/rd", POSTGRES_DB: shop }
+  pg17:
+    image: postgres:17
+    environment: { POSTGRES_PASSWORD: secret17, POSTGRES_DB: shop }
+  mysql:
+    image: mysql:8.0
+    environment: { MYSQL_ROOT_PASSWORD: "my\"sql pw", MYSQL_DATABASE: shop }
+  mariadb:
+    image: mariadb:11
+    environment: { MARIADB_ROOT_PASSWORD: mariapw, MARIADB_DATABASE: shop }
+  mongo:
+    image: mongo:8.0
+    environment: { MONGO_INITDB_ROOT_USERNAME: root, MONGO_INITDB_ROOT_PASSWORD: "mongo pw!" }
+  minio:
+    image: minio/minio:latest
+    command: server /data
+    environment: { MINIO_ROOT_USER: minioadmin, MINIO_ROOT_PASSWORD: minioadmin }

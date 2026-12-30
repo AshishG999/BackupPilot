@@ -1,0 +1,9 @@
+web/node_modules
+web/dist/*
+!web/dist/.keep
+/data
+/backups
+# internal planning drafts (superseded by docs/)
+imp.txt
+need to do.md
+Compatitor-analysisi.md

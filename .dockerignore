@@ -1,0 +1,10 @@
+.git
+**/node_modules
+web/dist
+docs
+*.md
+imp.txt
+Dockerfile
+docker-compose*.yml
+data
+backups
