@@ -117,7 +117,7 @@ docker run --rm -v "$PWD":/src -w /src golang:1.27-trixie go test ./...
 cd web && npm ci && npm run dev        # proxies /api to :8080
 # full image
 docker build -t ashishg997/backuppilot:latest .
-# end-to-end test against real Postgres 16/17, MySQL 8, MariaDB 11, Mongo 8 and MinIO
+# end-to-end test against real Postgres 16/17, MySQL 8, MariaDB 11, Mongo 8 and our in-memory S3 server (test/s3server)
 docker compose -f test/docker-compose.e2e.yml up -d && python3 test/e2e.py
 ```
 

@@ -1,4 +1,4 @@
-# End-to-end test stack: BackupPilot + real databases + MinIO (S3).
+# End-to-end test stack: BackupPilot + real databases + our own in-memory S3 server (test/s3server).
 #   docker compose -f test/docker-compose.e2e.yml up -d && bash test/e2e.sh
 name: bp-e2e
 services:
@@ -28,7 +28,8 @@ services:
   mongo:
     image: mongo:8.0
     environment: { MONGO_INITDB_ROOT_USERNAME: root, MONGO_INITDB_ROOT_PASSWORD: "mongo pw!" }
-  minio:
-    image: minio/minio:latest
-    command: server /data
-    environment: { MINIO_ROOT_USER: minioadmin, MINIO_ROOT_PASSWORD: minioadmin }
+  s3:
+    build: { context: .., dockerfile: test/s3server/Dockerfile }
+    image: backuppilot-s3server:test
+    ports: ["19000:9000"]
+    environment: { S3_ACCESS_KEY: testkey, S3_BUCKETS: backups }

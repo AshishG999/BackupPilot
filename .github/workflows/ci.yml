@@ -40,7 +40,7 @@ jobs:
         run: |
           docker run --rm backuppilot:latest bash -c 'echo ok'
           docker run --rm backuppilot:latest version
-      - name: End-to-end tests (Postgres 16/17, MySQL, MariaDB, MongoDB, MinIO)
+      - name: End-to-end tests (Postgres 16/17, MySQL, MariaDB, MongoDB, S3 via test/s3server)
         run: |
           docker compose -f test/docker-compose.e2e.yml up -d
           python3 test/e2e.py

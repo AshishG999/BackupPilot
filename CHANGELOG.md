@@ -5,6 +5,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 ## [Unreleased]
 
 ### Added
+- `test/s3server`: our own small S3-compatible server (Go standard library only) for the end-to-end tests, covering PutObject, multipart uploads, GetObject, DeleteObject, ListObjectsV2 and bucket lifecycle rules. It replaces MinIO, whose images are no longer publicly available, and is unit-tested against BackupPilot's real S3 driver.
 - Weekly security rebuild workflow: republishes the latest release with current Debian security updates when any are pending (multi-arch, smoke-tested first).
 
 ## [1.0.1] - 2026-12-30

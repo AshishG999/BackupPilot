@@ -4,9 +4,10 @@
     docker compose -f test/docker-compose.e2e.yml up -d
     python3 test/e2e.py
 """
-import hashlib, http.cookiejar, json, subprocess, sys, time, urllib.request, urllib.error
+import hashlib, http.cookiejar, json, re, subprocess, sys, time, urllib.request, urllib.error
 
 BASE = "http://127.0.0.1:18080"
+S3 = "http://127.0.0.1:19000"  # test/s3server; unsigned GETs are allowed for inspection
 PROJECT = "bp-e2e"
 NEWPW = "Sup3r-Secure-Passw0rd!"
 
@@ -45,6 +46,18 @@ def sh(svc, cmd):
     return out.stdout.strip() + out.stderr.strip()
 
 
+def s3get(path):
+    try:
+        with urllib.request.urlopen(S3 + path, timeout=30) as resp:
+            return resp.read().decode(errors="replace")
+    except urllib.error.HTTPError as e:
+        return e.read().decode(errors="replace")
+
+
+def s3keys(prefix):
+    return re.findall(r"<Key>([^<]+)</Key>", s3get(f"/backups?list-type=2&prefix={prefix}"))
+
+
 def wait_ready():
     for _ in range(90):
         ok = all([
@@ -53,6 +66,7 @@ def wait_ready():
             "alive" in sh("mysql", "mysqladmin ping -uroot -p\"$MYSQL_ROOT_PASSWORD\" 2>/dev/null"),
             "alive" in sh("mariadb", "mariadb-admin ping -uroot -pmariapw 2>/dev/null"),
             "1" in sh("mongo", "mongosh -u root -p 'mongo pw!' --quiet --eval 'db.runCommand({ping:1}).ok'"),
+            "ListBucketResult" in s3get("/backups?list-type=2"),
         ])
         if ok:
             return
@@ -79,7 +93,6 @@ def main():
     sh("mysql", "mysql -uroot -p\"$MYSQL_ROOT_PASSWORD\" shop -e \"create table items(id int primary key auto_increment, name varchar(50)); insert into items(name) values ('a'),('b'),('c'),('d');\"")
     sh("mariadb", "mariadb -uroot -pmariapw shop -e \"create table t(id int primary key); insert into t values (1),(2),(3);\"")
     sh("mongo", "mongosh -u root -p 'mongo pw!' --quiet --eval 'db.getSiblingDB(\"shop\").products.insertMany([...Array(500).keys()].map(i=>({i, name:\"p\"+i})))'")
-    sh("minio", "mc alias set local http://localhost:9000 minioadmin minioadmin >/dev/null && mc mb -p local/backups")
 
     print("== auth & security")
     s, _ = req("GET", "/plans")
@@ -132,15 +145,15 @@ def main():
     s, r = req("POST", "/destinations", {"name": "local", "type": "local", "config": {"path": "/backups/e2e", "lifecycle": {"enabled": False, "transitions": [], "expire_days": 0}}, "secrets": {}})
     check("create local destination", s == 200, r)
     local = r["destination"]["id"]
-    s3cfg = {"bucket": "backups", "region": "us-east-1", "endpoint": "http://minio:9000", "force_path_style": True, "prefix": "bp/", "storage_class": "STANDARD",
+    s3cfg = {"bucket": "backups", "region": "us-east-1", "endpoint": "http://s3:9000", "force_path_style": True, "prefix": "bp/", "storage_class": "STANDARD",
              "lifecycle": {"enabled": True, "transitions": [], "expire_days": 400}}
-    s3sec = {"access_key_id": "minioadmin", "secret_access_key": "minioadmin"}
-    s, r = req("POST", "/destinations/test", {"name": "minio", "type": "s3", "config": s3cfg, "secrets": s3sec})
-    check("test S3 (MinIO) access", r.get("ok"), r)
-    s, r = req("POST", "/destinations", {"name": "minio", "type": "s3", "config": s3cfg, "secrets": s3sec})
+    s3sec = {"access_key_id": "testkey", "secret_access_key": "testsecret"}
+    s, r = req("POST", "/destinations/test", {"name": "s3", "type": "s3", "config": s3cfg, "secrets": s3sec})
+    check("test S3 access", r.get("ok"), r)
+    s, r = req("POST", "/destinations", {"name": "s3", "type": "s3", "config": s3cfg, "secrets": s3sec})
     check("create S3 destination + lifecycle rule applied", s == 200 and "lifecycle_message" in r, r)
     s3 = r["destination"]["id"]
-    lc = sh("minio", "mc ilm rule ls local/backups --json 2>/dev/null | head -c 600")
+    lc = s3get("/backups?lifecycle")[:600]
     check("lifecycle rule present in bucket", "backuppilot:bp" in lc, lc)
     s, r = req("POST", "/destinations", {"name": "broken", "type": "s3", "config": {**s3cfg, "bucket": "does-not-exist", "lifecycle": {"enabled": False, "transitions": [], "expire_days": 0}}, "secrets": s3sec})
     broken = r["destination"]["id"]
@@ -183,7 +196,7 @@ def main():
     art = next(a for a in r["artifacts"] if a["status"] == "stored")
     s, blob = req("GET", f"/artifacts/{art['id']}/download", raw=True)
     check("download matches recorded SHA-256", s == 200 and hashlib.sha256(blob).hexdigest() == r["sha256"], (s, len(blob)))
-    man = sh("minio", f"mc cat local/backups/bp/{r['filename']}.manifest.json")
+    man = s3get(f"/backups/bp/{r['filename']}.manifest.json")
     check("manifest sidecar uploaded", r["sha256"] in man, man[:300])
     enc = results["pg16-enc"]
     ls = sh("backuppilot", f"ls -la /backups/e2e/{enc['filename'].rsplit('/',1)[0]}")
@@ -201,12 +214,12 @@ def main():
         wait_run(r["run_id"])
     s, arts = req("GET", f"/artifacts?plan_id={plans['pg17']}")
     check("only 2 stored backups remain", len(arts) == 2, [a["object_key"] for a in arts])
-    objs = [l for l in sh("minio", "mc ls --recursive local/backups/bp/pg17/").splitlines() if l.strip() and "manifest" not in l]
+    objs = [k for k in s3keys("bp/pg17/") if "manifest" not in k]
     check("old object really deleted from S3", len(objs) == 2, objs)
 
     print("== restore")
     sh("pg16", "psql -U postgres -d shop -c 'delete from items where id > 100'")
-    art = next(a for a in results["pg16-enc"]["artifacts"] if a["destination_name"] == "minio")
+    art = next(a for a in results["pg16-enc"]["artifacts"] if a["destination_name"] == "s3")
     s, r = req("POST", f"/artifacts/{art['id']}/restore", {"target_source_id": srcs["pg16"], "target_database": "", "passphrase": "", "confirm": "wrong"})
     check("restore requires typed confirmation", s == 400, r)
     s, r = req("POST", f"/artifacts/{art['id']}/restore", {"target_source_id": srcs["pg16"], "target_database": "", "passphrase": "", "confirm": "pg16"})
@@ -232,7 +245,7 @@ def main():
     s, r = req("POST", "/config/export", {"include_secrets": True, "passphrase": "short"})
     check("secret export requires strong passphrase", s == 400, r)
     s, doc = req("POST", "/config/export", {"include_secrets": True, "passphrase": "export-passphrase-123"})
-    check("encrypted export has no plaintext secrets", s == 200 and doc["encrypted"] and "secret17" not in json.dumps(doc) and "minioadmin" not in json.dumps(doc), str(doc)[:200])
+    check("encrypted export has no plaintext secrets", s == 200 and doc["encrypted"] and "secret17" not in json.dumps(doc) and "testsecret" not in json.dumps(doc), str(doc)[:200])
     s, plain = req("POST", "/config/export", {"include_secrets": False, "passphrase": ""})
     check("plain export without secrets", s == 200 and "secret17" not in json.dumps(plain) and len(plain["data"]["plans"]) == 6, str(plain)[:300])
     s, r = req("POST", "/config/import", {"document": doc, "passphrase": "wrong-passphrase!!", "mode": "merge"})

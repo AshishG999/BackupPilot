@@ -39,7 +39,7 @@ pg_dump/mariadb-dump/mongodump (stdout)
 5. ✅ Scheduler, notifications, JSON export/import, SQLite snapshot, cost warnings
 6. ✅ React UI: login, forced password change, dashboard, 3-step wizard, databases, storage, history/restore, settings
 7. ✅ Multi-stage Dockerfile, hardened compose file
-8. ✅ Tests: Go unit tests (retention, stream crypto, Argon2id) plus a 47-check end-to-end suite against Postgres 16/17, MySQL 8, MariaDB 11, MongoDB 8 and MinIO
+8. ✅ Tests: Go unit tests (retention, stream crypto, Argon2id) plus a 47-check end-to-end suite against Postgres 16/17, MySQL 8, MariaDB 11, MongoDB 8 and our own in-memory S3 server (`test/s3server`, also unit-tested against the real S3 driver)
 
 ## Roadmap (v2 candidates)
 - TOTP 2FA, multiple users with read-only role
