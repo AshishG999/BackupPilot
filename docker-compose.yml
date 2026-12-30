@@ -23,6 +23,7 @@ services:
       # - ./backups:/backups
     extra_hosts:
       - "host.docker.internal:host-gateway"   # reach databases running on the Docker host
+    user: "10001:10001"               # start unprivileged (cap_drop ALL below)
     read_only: true
     tmpfs:
       - /tmp:size=64m,mode=1777          # only tiny credential files; dumps are streamed, never staged

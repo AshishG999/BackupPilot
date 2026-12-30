@@ -230,8 +230,29 @@ func resetPassword() error {
 		return err
 	}
 	a.store.DeleteUserSessions(ctx, u.ID, "")
+	fixDataOwnership(a.cfg.DataDir)
 	fmt.Printf("Password for %q reset to: %s\nAll sessions were logged out; you must change it at next login.\n", u.Username, pw)
 	return nil
+}
+
+// fixDataOwnership: when an admin command runs as root via `docker exec`, files it
+// creates in the data dir must stay owned by the service user (the dir's owner).
+func fixDataOwnership(dir string) {
+	if os.Geteuid() != 0 {
+		return
+	}
+	st, err := os.Stat(dir)
+	if err != nil {
+		return
+	}
+	sys, ok := st.Sys().(*syscall.Stat_t)
+	if !ok || sys.Uid == 0 {
+		return
+	}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		os.Lchown(dir+"/"+e.Name(), int(sys.Uid), int(sys.Gid))
+	}
 }
 
 func decrypt(args []string) error {

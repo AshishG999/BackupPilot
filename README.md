@@ -9,6 +9,8 @@ Back up PostgreSQL, MySQL, MariaDB and MongoDB to local disk, Amazon S3 (and R2/
 
 Docker image: [`ashishg997/backuppilot`](https://hub.docker.com/r/ashishg997/backuppilot) (amd64 + arm64).
 
+Path to a Docker Official Image (`docker pull backuppilot`): [docs/official-image-readiness.md](docs/official-image-readiness.md).
+
 See [docs/competitor-analysis.md](docs/competitor-analysis.md) for how this compares to Databasus, PG Back Web, db-backup and others, and [docs/architecture.md](docs/architecture.md) for the design.
 
 ---
@@ -80,7 +82,7 @@ docker run -d --name backuppilot -p 127.0.0.1:8080:8080 \
 - **Headers:** strict CSP (`script-src 'self'`), `frame-ancestors 'none'`, `nosniff`, `no-store` on the API.
 - **Secrets at rest:** DB passwords, URLs, S3 keys, GCS JSON keys, encryption passphrases and webhook URLs are encrypted with AES-256-GCM under the master key, bound with purpose-specific AAD. The API never returns them, only masked hints. A changed master key is detected at boot.
 - **Credentials never on the command line:** `PGPASSWORD` env, a 0600 MySQL option file, and a 0600 mongodump config file in a 0700 temp dir that is deleted right after.
-- **Container:** runs as non-root uid 10001. The compose file uses a read-only root filesystem, `cap_drop: ALL` and `no-new-privileges`, and binds to `127.0.0.1` by default. Local destinations are confined to `/backups`.
+- **Container:** `tini` as PID 1. Starts as root only to fix `/data` and `/backups` ownership, then drops to uid 10001 (or start directly with `--user 10001:10001`). The compose file uses a read-only root filesystem, `cap_drop: ALL` and `no-new-privileges`, and binds to `127.0.0.1` by default. Local destinations are confined to `/backups`.
 - **Backups:** optional AES-256-GCM chunked stream encryption (Argon2id-derived key, chunk counter + final-chunk flag, so truncation, reordering and tampering are detected).
 
 ### Minimal cloud permissions
