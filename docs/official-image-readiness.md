@@ -28,25 +28,25 @@ The program is **free**. It costs maintenance commitment, not money. Docker buil
 | Docs PR exists? | ✅ ready | Files prepared in `docs/official-image/backuppilot/`; open together with the library PR. |
 | Dockerization review (best practices, cache gotchas) | ✅ ready | See §2. |
 | 2+ official-images maintainer reviews | ⏳ | Happens after submission. |
-| Existing official images considered as a base? | ✅ | Built `FROM node`, `FROM golang`, runtime `FROM debian:trixie-slim` (all official). |
+| Existing official images considered as a base? | ✅ | Built `FROM node`, `FROM golang`, runtime `FROM alpine:3.25` (all official). |
 | `FROM scratch` tarball rules | n/a | |
-| Passes current tests + simple new tests | ✅ expected | Image is a long-running service; `docker run backuppilot bash`, `--help`, `version` work. CI runs 47 end-to-end checks against real databases. |
+| Passes current tests + simple new tests | ✅ expected | Image is a long-running service; `docker run backuppilot sh`, `--help`, `version` work. CI runs 47 end-to-end checks against real databases. |
 
 ## 2. Dockerfile review guidelines
 
 | Guideline | How BackupPilot meets it |
 |---|---|
-| **Only official images** (no `# syntax=` frontend, no third-party bases) | `node:22-trixie-slim`, `golang:1.27-trixie`, `debian:trixie-slim`. The `# syntax=` line and BuildKit cache mounts were removed. |
-| **Verify every download** | PGDG apt key is checked against its **full fingerprint** `B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8` in a throwaway stage (gnupg never reaches the runtime image) and used via `signed-by=`. Debian packages are verified by apt. MongoDB Database Tools are **built from source** at a pinned upstream commit (`99fd6bc7…`, checked with `git rev-parse`), Go modules verified by `go.sum`. |
+| **Only official images** (no `# syntax=` frontend, no third-party bases) | `node:22-trixie-slim`, `golang:1.27-trixie` (build stages only), `alpine:3.25`. The `# syntax=` line and BuildKit cache mounts were removed. |
+| **Verify every download** | PostgreSQL 14–16 source tarballs are verified by **SHA-256** (pinned in the `Dockerfile`) and compiled in a throwaway stage. Alpine packages are verified by apk signatures. MongoDB Database Tools are **built from source** at a pinned upstream commit (`99fd6bc7…`, checked with `git rev-parse`), Go modules verified by `go.sum`. |
 | Signatures where published | Not applicable any more: no prebuilt binaries are downloaded. (MongoDB's `.deb` signing key `D4E45C29…1D925D5B` isn't published on any keyserver, which is one reason the tools are now built from source.) |
 | **Repeatability**: pin the main software | App version via `BACKUPPILOT_VERSION`; `go.sum` and `package-lock.json` lock dependencies (`go mod verify`, `npm ci`); MongoDB tools pinned by version + commit, and their patched `golang.org/x` modules by exact version; PostgreSQL majors pinned. |
-| **init / PID 1** | `tini` (Debian package) is PID 1; it reaps the `pg_dump`/`mysqldump`/`mongodump` children and forwards signals. Clean stop measured at 0.2 s. |
+| **init / PID 1** | `tini` (Alpine package) is PID 1; it reaps the `pg_dump`/`mysqldump`/`mongodump` children and forwards signals. Clean stop measured at 0.2 s. |
 | **Consistency**: `docker run image bash` | `ENTRYPOINT ["tini","--","docker-entrypoint.sh"]`, `CMD ["backuppilot"]`; the entrypoint runs any other command via `exec "$@"`. Subcommands work directly: `docker run backuppilot version`. |
-| **Privileges** | Starts as root only to `chown` `/data` and `/backups`, then `setpriv` drops to UID 10001 (gosu-style, using util-linux, which is already in the base). `--user 10001:10001` is supported; never needs `--privileged`. |
+| **Privileges** | Starts as root only to `chown` `/data` and `/backups`, then `su-exec` (the Alpine equivalent of `gosu`, as used by official Alpine variants) drops to UID 10001. `--user 10001:10001` is supported; never needs `--privileged`. |
 | **Clarity**: logic in `RUN`, small entrypoint | The entrypoint is 25 lines (subcommand shortcut + ownership fix + privilege drop). |
 | **Arch detection** | All Go binaries are cross-compiled with `TARGETARCH` (BuildKit) and fall back to a native build without it; no per-arch downloads remain. |
 | **Cacheability**: specific `COPY` paths, stable layers first | User/group, then system packages, then DB clients, then the app binary. |
-| Multi-arch | `Architectures: amd64, arm64v8` (subset of `debian:trixie-slim`). Go cross-compiles natively when built with BuildKit and falls back to a native build without it. |
+| Multi-arch | `Architectures: amd64, arm64v8` (subset of `alpine:3.25`). Go cross-compiles natively when built with BuildKit and falls back to a native build without it. |
 
 ## 3. Blockers that need your decision
 
@@ -62,13 +62,13 @@ The library file needs `Name <email> (@github)`. It currently says `Ashish G <as
 
 ## 4. What reviewers will also look for (process, not code)
 
-1. **Maintenance track record:** several tagged releases, timely updates when PostgreSQL, MongoDB tools or Debian publish security fixes, and issues answered. Docker states: _"We expect and require a commitment to maintain your image (including and especially timely updates)."_
+1. **Maintenance track record:** several tagged releases, timely updates when PostgreSQL, MongoDB tools or Alpine publish security fixes, and issues answered. Docker states: _"We expect and require a commitment to maintain your image (including and especially timely updates)."_
 2. **Adoption signals:** GitHub stars, Docker Hub pulls of `ashishg997/backuppilot`, issues and discussions from real users. There's no published threshold, but brand-new single-author projects are commonly asked to wait.
 3. **Security releases:** email `doi@docker.com` a few business days before a security fix, and title the PR `[security] …`.
 
 ## 5. Use-case argument for the PR description
 
-> BackupPilot is a self-hosted backup manager for PostgreSQL, MySQL, MariaDB and MongoDB with a web UI. It fills a gap between single-engine tools (pgbackweb, postgres-backup-local) and env-var-only containers (db-backup): one small container (~8 MB RAM idle, SQLite state, no extra database), a 3-step setup, `pg_dump` 14–18 matched automatically to the server version, zero-temp-disk streaming to local/S3/GCS, retention that never removes the last good backup, and S3/GCS storage-class tiering. It's pure Go on top of official `debian`, `golang` and `node` images, with distro-packaged or checksum-verified database clients.
+> BackupPilot is a self-hosted backup manager for PostgreSQL, MySQL, MariaDB and MongoDB with a web UI. It fills a gap between single-engine tools (pgbackweb, postgres-backup-local) and env-var-only containers (db-backup): one small container (~8 MB RAM idle, SQLite state, no extra database), a 3-step setup, `pg_dump` 14–18 matched automatically to the server version, zero-temp-disk streaming to local/S3/GCS, retention that never removes the last good backup, and S3/GCS storage-class tiering. It's pure Go on top of official `alpine`, `golang` and `node` images, with distro-packaged or checksum-verified database clients, and ships with zero known CVEs.
 
 ## 6. Submission steps
 
@@ -102,9 +102,10 @@ SECURITY.md, CONTRIBUTING.md, CHANGELOG.md, VERSION
 | Image | Critical | High | Medium | Low | Unspecified |
 |---|---|---|---|---|---|
 | `ashishg997/backuppilot:1.0.0` (Debian 12, MongoDB prebuilt tools) | 2 | 30 | 39 | 55 | 6 |
-| **`backuppilot:1.0.1`** (Debian 13, tools built from source) | **2** | **5** | **12** | **36** | **3** |
+| `ashishg997/backuppilot:1.0.1` (Debian 13, tools built from source) | 2 | 5 | 16 | 36 | 3 |
+| **`backuppilot:1.0.2`** (Alpine 3.25, no perl/Kerberos) | **0** | **0** | **0** | **0** | **0** |
 | reference: official `debian:trixie-slim` | 2 | 1 | 10 | 66 | 9 |
 | reference: official `postgres:18-trixie` | 12 | 57 | 75 | 139 | 9 |
 
-All remaining findings are Debian packages with **no fixed version published by Debian** (perl-base, krb5 via libpq, glibc, openldap…). They're picked up automatically on rebuild once Debian ships fixes. The image contains no Go or MongoDB-tools findings.
+1.0.1's remaining findings were all Debian packages with no Debian fix (perl-base criticals, krb5 via libpq, glibc, openldap, sqlite). Alpine 3.25 drops perl entirely and its `libpq` has no Kerberos dependency, so 1.0.2 scans clean.
 

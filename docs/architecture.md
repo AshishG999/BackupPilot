@@ -10,7 +10,7 @@
 | Crypto | stdlib AES-256-GCM, `x/crypto/argon2` | Audited primitives only; no custom ciphers. |
 | Compression | `klauspost/compress` (zstd, gzip) | zstd ≈ gzip -9 ratio at several times the speed. |
 | Frontend | **React 19 + TypeScript + Vite + Tailwind v4**, embedded with `go:embed` | One process, no Nginx/Node at runtime. ~109 KB gzipped JS. Strict CSP compatible (no inline scripts). |
-| Image | `debian:trixie-slim` + PGDG `postgresql-client-14…18`, `mariadb-client`, MongoDB Database Tools 100.x built from source with current Go | Official, signed packages; amd64 + arm64. Non-root uid 10001. |
+| Image | `alpine:3.25` + `postgresql17/18-client` and `mariadb-client` (Alpine packages), `pg_dump` 14–16 built from checksum-verified PostgreSQL source, MongoDB Database Tools 100.x built from source with current Go | Official base, signed packages; no perl or Kerberos in the image; 0 known CVEs at release. amd64 + arm64. Non-root uid 10001. |
 
 ## Data model (SQLite)
 

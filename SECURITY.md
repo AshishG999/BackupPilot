@@ -7,7 +7,7 @@
 | 1.x (latest minor) | ✅ security fixes |
 | older | ❌ please upgrade |
 
-The Docker image is rebuilt for every release. A weekly automated rebuild (`.github/workflows/rebuild.yml`) republishes the latest release whenever Debian ships security updates for the base image (`debian:trixie-slim`) or the bundled PostgreSQL and MariaDB client libraries, so fixes arrive without a new version number.
+The Docker image is rebuilt for every release. A weekly automated rebuild (`.github/workflows/rebuild.yml`) republishes the latest release whenever Alpine ships security updates for the base image (`alpine:3.25`) or the bundled PostgreSQL and MariaDB client packages, so fixes arrive without a new version number.
 
 ## Reporting a vulnerability
 
@@ -27,6 +27,7 @@ You will receive an acknowledgement within **3 business days** and a status upda
 - Admin passwords use Argon2id; the first-start password must be changed at first login.
 - Session cookies are `HttpOnly` and `SameSite=Strict`; state-changing API requests require a CSRF header and matching `Origin`.
 - The service runs as an unprivileged user (UID 10001) under `tini`.
-- Every download in the `Dockerfile` is verified (apt repository keys pinned by full fingerprint, other files by SHA-256).
+- Every download in the `Dockerfile` is verified (PostgreSQL 14–16 source tarballs by SHA-256, MongoDB tools by pinned git commit, Alpine packages by apk signatures).
+- PostgreSQL 14–16 clients are built from source, so security scanners don't see them as packages; they track the latest upstream minor release and are bumped in the `Dockerfile` when PostgreSQL publishes one.
 
 See the [README](README.md#security-model) for details.

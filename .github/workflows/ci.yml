@@ -38,7 +38,7 @@ jobs:
         run: docker build -t backuppilot:latest .
       - name: Smoke-test image conventions
         run: |
-          docker run --rm backuppilot:latest bash -c 'echo ok'
+          docker run --rm backuppilot:latest sh -c 'echo ok'
           docker run --rm backuppilot:latest version
       - name: End-to-end tests (Postgres 16/17, MySQL, MariaDB, MongoDB, S3 via test/s3server)
         run: |

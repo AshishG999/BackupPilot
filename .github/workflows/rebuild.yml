@@ -1,7 +1,7 @@
 name: Weekly security rebuild
 
-# Rebuilds the latest released version every week so Debian security fixes
-# (base image, PostgreSQL/MariaDB client libraries) reach Docker Hub without a new release.
+# Rebuilds the latest released version every week so Alpine security fixes
+# (base image, PostgreSQL/MariaDB client packages) reach Docker Hub without a new release.
 # The source is the latest v*.*.* tag, so the image contents only change by package updates.
 # It only publishes when the current image has upgradable packages, or when run by hand with "force".
 # Requires the same secrets as the Release workflow: DOCKERHUB_USERNAME and DOCKERHUB_TOKEN.
@@ -50,7 +50,7 @@ jobs:
             echo "needed=true" >> "$GITHUB_OUTPUT"; echo "Forced rebuild"; exit 0
           fi
           updates=$(docker run --rm --pull always --user root --entrypoint sh "$IMAGE:${{ steps.tag.outputs.version }}" \
-            -c 'apt-get update -qq >/dev/null && apt list --upgradable 2>/dev/null | grep -v "^Listing" || true')
+            -c 'apk -U --no-cache upgrade --simulate 2>/dev/null | grep -E "Upgrading|Replacing" || true')
           if [ -n "$updates" ]; then
             echo "Pending updates:"; echo "$updates"
             echo "needed=true" >> "$GITHUB_OUTPUT"

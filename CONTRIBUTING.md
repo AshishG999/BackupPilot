@@ -29,7 +29,7 @@ docker compose -f test/docker-compose.e2e.yml up -d && python3 test/e2e.py
 - Run `gofmt`, `go vet ./...` and `go test ./...`. CI runs these and the end-to-end suite.
 - Add or update tests for behaviour changes (retention and encryption logic especially).
 - Update `CHANGELOG.md` under **Unreleased**.
-- For Dockerfile changes, keep the [Docker Official Images guidelines](https://github.com/docker-library/official-images#review-guidelines): pin versions, verify every download, and keep `docker run <image> bash` working.
+- For Dockerfile changes, keep the [Docker Official Images guidelines](https://github.com/docker-library/official-images#review-guidelines): pin versions, verify every download, and keep `docker run <image> sh` working.
 
 ## Releasing (maintainers)
 1. Update `VERSION`, the `BACKUPPILOT_VERSION` default in the `Dockerfile`, and `CHANGELOG.md`.

@@ -19,7 +19,7 @@ if [ "$1" = 'backuppilot' ] && [ "$(id -u)" = '0' ]; then
 			echo >&2 "warning: could not chown $dir (missing CAP_CHOWN?); run with --user 10001:10001 or fix ownership on the host"
 	done
 	chmod 0700 "${DATA_DIR:-/data}" 2>/dev/null || true
-	exec setpriv --reuid=backuppilot --regid=backuppilot --init-groups "$@"
+	exec su-exec backuppilot "$@"
 fi
 
 exec "$@"

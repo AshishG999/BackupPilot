@@ -104,7 +104,7 @@ $ docker run -d --user 10001:10001 -v "$PWD/data":/data -v "$PWD/backups":/backu
 Bundled client tools
 --------------------
 
-The image contains `pg_dump`/`pg_restore` for PostgreSQL 14 to 18 from the PostgreSQL Global Development Group repository, the MariaDB client (used for both MySQL and MariaDB) from Debian, and MongoDB Database Tools. For PostgreSQL, the client matching the server's major version is selected automatically, which avoids version mismatch errors.
+The image contains `pg_dump`/`pg_restore` for PostgreSQL 14 to 18 (17 and 18 from Alpine packages, 14 to 16 built from the official PostgreSQL source), the MariaDB client (used for both MySQL and MariaDB) from Alpine, and MongoDB Database Tools. For PostgreSQL, the client matching the server's major version is selected automatically, which avoids version mismatch errors.
 
 Restoring backups without BackupPilot
 -------------------------------------

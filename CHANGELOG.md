@@ -4,9 +4,22 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-30
+
+### Security
+- **0 known vulnerabilities** (Docker Scout), down from 62 (2 critical, 5 high) in 1.0.1.
+  - The runtime image moved from Debian 13 to **Alpine 3.25**. Alpine has no perl (the source of both criticals), and its `libpq` doesn't depend on Kerberos (the 5 highs).
+  - `apk upgrade` at build time picks up fixes released after the base image.
+  - `pg_dump`/`pg_restore` 17 and 18 come from Alpine packages. 14.25, 15.20 and 16.16 are built from the official PostgreSQL source, verified by SHA-256, so each server major still gets its own client.
+
+### Changed
+- The image has `sh` (BusyBox), not `bash`: use `docker run -it ashishg997/backuppilot sh`.
+- The entrypoint drops privileges with `su-exec` instead of `setpriv`.
+- Same as 1.0.1: MongoDB tools don't support Kerberos (GSSAPI) authentication.
+
 ### Added
 - `test/s3server`: our own small S3-compatible server (Go standard library only) for the end-to-end tests, covering PutObject, multipart uploads, GetObject, DeleteObject, ListObjectsV2 and bucket lifecycle rules. It replaces MinIO, whose images are no longer publicly available, and is unit-tested against BackupPilot's real S3 driver.
-- Weekly security rebuild workflow: republishes the latest release with current Debian security updates when any are pending (multi-arch, smoke-tested first).
+- Weekly security rebuild workflow: republishes the latest release with current Alpine security updates when any are pending (multi-arch, smoke-tested first).
 
 ## [1.0.1] - 2026-12-30
 
@@ -58,6 +71,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
   - CSRF protection and a strict Content-Security-Policy.
 - **Platforms:** `linux/amd64` and `linux/arm64` images.
 
-[Unreleased]: https://github.com/AshishG999/BackupPilot/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/AshishG999/BackupPilot/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/AshishG999/BackupPilot/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/AshishG999/BackupPilot/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/AshishG999/BackupPilot/releases/tag/v1.0.0

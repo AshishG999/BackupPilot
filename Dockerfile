@@ -4,11 +4,11 @@
 #   docker buildx build --platform linux/amd64,linux/arm64 -t backuppilot .
 #
 # Follows the Docker Official Images guidelines:
-#   - only official base images (node, golang, debian), pinned tags
-#   - every download verified: apt repository key by full fingerprint, git sources by
-#     pinned commit hash, Go modules by go.sum
-#   - tini as PID 1, docker-entrypoint.sh that drops root and supports `docker run ... bash`
-#   - build-only tools (gnupg, wget, compilers) never reach the final image
+#   - only official base images (node, golang, alpine), pinned tags
+#   - every download verified: PostgreSQL source by SHA-256, git sources by pinned
+#     commit hash, Go modules by go.sum, Alpine packages by apk signatures
+#   - tini as PID 1, docker-entrypoint.sh that drops root and supports `docker run ... sh`
+#   - build-only tools (compilers, headers, perl) never reach the final image
 
 # ---------- 1. web UI (arch-independent output, built on the build host) ----------
 FROM --platform=$BUILDPLATFORM node:22-trixie-slim AS web
@@ -29,7 +29,7 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY web/embed.go ./web/
 COPY --from=web /web/dist ./web/dist
-ARG BACKUPPILOT_VERSION=1.0.1
+ARG BACKUPPILOT_VERSION=1.0.2
 ARG TARGETOS TARGETARCH
 RUN set -eux; \
 	CGO_ENABLED=0 GOOS="${TARGETOS:-linux}" GOARCH="${TARGETARCH:-$(go env GOARCH)}" \
@@ -57,42 +57,57 @@ RUN set -eux; \
 	done; \
 	cp LICENSE.md /out/MONGO-TOOLS-LICENSE.md
 
-# ---------- 4. PGDG apt key, verified by full fingerprint (gnupg stays in this stage) ----------
-FROM debian:trixie-slim AS pgdg-key
+# ---------- 4. PostgreSQL 14-16 client tools from official source ----------
+# Alpine ships pg_dump 17 and 18 only. Older majors are built from the official
+# release tarballs (verified by SHA-256), the same way Docker's postgres:alpine
+# image does, so backups and restores keep using the server's own major version.
+FROM alpine:3.25 AS pg-legacy
+RUN apk add --no-cache build-base linux-headers perl openssl-dev zlib-dev lz4-dev zstd-dev
+# version + SHA-256 of postgresql-<version>.tar.bz2 from https://ftp.postgresql.org/pub/source/
+ENV PG_LEGACY="14.25:09af980eb3a5d0a8ad7a34b95031b1988bbcd430c87700a62d6234c0ed97ae4c \
+	15.20:30e65cbbb771a39b553ed2df7e65622e65647aed55dbc19bd0fe853ff0a08442 \
+	16.16:9d5cd8633043b75740d5d59749c6b7365e6aeb53c47098b1a5e80bb18f87881a"
 RUN set -eux; \
-	apt-get update; \
-	apt-get install -y --no-install-recommends ca-certificates gnupg wget; \
-	key='B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8'; \
-	export GNUPGHOME="$(mktemp -d)"; \
-	wget -qO "$GNUPGHOME/pgdg.asc" 'https://www.postgresql.org/media/keys/ACCC4CF8.asc'; \
-	gpg --batch --import "$GNUPGHOME/pgdg.asc"; \
-	gpg --batch --list-keys --with-colons "$key" | grep -q "^fpr:::::::::$key:"; \
-	gpg --batch --export --armor "$key" > /postgres.gpg.asc
+	for entry in $PG_LEGACY; do \
+		ver="${entry%%:*}"; sha="${entry#*:}"; major="${ver%%.*}"; \
+		wget -qO /tmp/pg.tar.bz2 "https://ftp.postgresql.org/pub/source/v$ver/postgresql-$ver.tar.bz2"; \
+		echo "$sha  /tmp/pg.tar.bz2" | sha256sum -c -; \
+		mkdir -p /tmp/pg; tar -xjf /tmp/pg.tar.bz2 -C /tmp/pg --strip-components=1; \
+		cd /tmp/pg; \
+		zstd=''; [ "$major" -ge 15 ] && zstd='--with-zstd'; \
+		./configure --prefix="/usr/lib/postgresql/$major" --without-readline --without-icu \
+			--with-openssl --with-lz4 $zstd >/dev/null; \
+		for d in src/interfaces/libpq src/bin/pg_dump src/bin/psql; do \
+			make -s -j"$(nproc)" -C "$d"; make -s -C "$d" install; \
+		done; \
+		rm -rf "/usr/lib/postgresql/$major/include" "/usr/lib/postgresql/$major/lib/pkgconfig" /usr/lib/postgresql/$major/lib/*.a; \
+		strip "/usr/lib/postgresql/$major/bin/"* "/usr/lib/postgresql/$major/lib/"*.so.*; \
+		cp COPYRIGHT /usr/lib/postgresql/COPYRIGHT; \
+		cd /; rm -rf /tmp/pg /tmp/pg.tar.bz2; \
+	done
 
 # ---------- 5. runtime ----------
-FROM debian:trixie-slim
+FROM alpine:3.25
 
+# pick up security fixes released after the alpine:3.25 base image was published, and
 # explicitly set user/group IDs so volumes keep stable ownership across rebuilds
 RUN set -eux; \
-	groupadd --system --gid 10001 backuppilot; \
-	useradd --system --uid 10001 --gid 10001 --home-dir /data --no-create-home --shell /usr/sbin/nologin backuppilot
+	apk upgrade --no-cache; \
+	addgroup -S -g 10001 backuppilot; \
+	adduser -S -D -H -u 10001 -G backuppilot -h /data -s /sbin/nologin backuppilot
 
-# PostgreSQL client tools from the official PGDG apt repository (one per major version:
-# pg_dump is matched to the server's major version at run time; 14 also covers 9.2-13),
-# and the MariaDB client (used for both MySQL and MariaDB) from Debian.
+# pg_dump is matched to the server's major version at run time (14 also covers 9.2-13).
+# 17 and 18 come from Alpine packages, 14-16 from stage 4. MariaDB client (used for
+# both MySQL and MariaDB) from Alpine; mariadb-connector-c adds the MySQL 8
+# caching_sha2_password / sha256_password auth plugins.
 ENV PG_MAJORS="14 15 16 17 18"
-COPY --from=pgdg-key /postgres.gpg.asc /usr/local/share/keyrings/postgres.gpg.asc
 RUN set -eux; \
-	apt-get update; \
-	apt-get install -y --no-install-recommends ca-certificates; \
-	echo 'deb [ signed-by=/usr/local/share/keyrings/postgres.gpg.asc ] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main' > /etc/apt/sources.list.d/pgdg.list; \
-	apt-get update; \
-	pkgs='mariadb-client tini tzdata'; \
-	for v in $PG_MAJORS; do pkgs="$pkgs postgresql-client-$v"; done; \
-	apt-get install -y --no-install-recommends $pkgs; \
-	rm -rf /var/lib/apt/lists/*; \
-	for v in $PG_MAJORS; do "/usr/lib/postgresql/$v/bin/pg_dump" --version; done; \
+	apk add --no-cache postgresql17-client postgresql18-client mariadb-client mariadb-connector-c \
+		ca-certificates tini tzdata su-exec lz4-libs zstd-libs zlib libssl3 libcrypto3; \
+	for v in 17 18; do mkdir -p "/usr/lib/postgresql/$v"; ln -s "/usr/libexec/postgresql$v" "/usr/lib/postgresql/$v/bin"; done; \
 	mariadb-dump --version
+COPY --from=pg-legacy /usr/lib/postgresql/ /usr/lib/postgresql/
+RUN set -eux; for v in $PG_MAJORS; do "/usr/lib/postgresql/$v/bin/pg_dump" --version; "/usr/lib/postgresql/$v/bin/pg_restore" --version; done
 
 COPY --from=mongo-tools /out/mongodump /out/mongorestore /usr/local/bin/
 COPY --from=mongo-tools /out/MONGO-TOOLS-LICENSE.md /usr/share/doc/mongodb-database-tools/LICENSE.md
