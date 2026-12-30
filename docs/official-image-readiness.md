@@ -13,7 +13,7 @@ The program is **free**. It costs maintenance commitment, not money. Docker buil
 | Docs-repo content ready | ✅ done (`docs/official-image/backuppilot/`) |
 | Library definition file generator | ✅ done (`generate-stackbrew-library.sh`) |
 | CI + tag-based releases | ✅ done (`.github/workflows/`) |
-| **OSI-approved LICENSE file** | ❌ **blocker**: needs owner decision |
+| OSI-approved LICENSE file | ✅ done (MIT) |
 | **Git repository object format** | ⚠️ **likely blocker**: repo uses SHA-256 commits |
 | Maturity / adoption | ⏳ needs time: releases, users, issue activity |
 
@@ -22,7 +22,7 @@ The program is **free**. It costs maintenance commitment, not money. Docker buil
 | Checklist item | Status | Notes |
 |---|---|---|
 | Associated with or contacted upstream? | ✅ | We *are* upstream (project author maintains the image). |
-| Available under an OSI-approved license? | ❌ | No `LICENSE` file yet. MIT or Apache-2.0 recommended. Bundled tools are OSI-licensed: PostgreSQL License, GPL-2.0 (MariaDB client), Apache-2.0 (MongoDB Database Tools). |
+| Available under an OSI-approved license? | ✅ | MIT (`LICENSE`). Bundled tools are OSI-licensed: PostgreSQL License, GPL-2.0 (MariaDB client), Apache-2.0 (MongoDB Database Tools). |
 | Fits a common category ("service", "language stack", "base distribution")? | ✅ | "Service", like `ghost`, `nextcloud`, `matomo`. Docs categories: `databases-and-storage`, `security`. |
 | Reasonably popular, or solves a particular use case well? | ⏳ | Strong use-case argument (see §5); popularity must be built first. |
 | Docs PR exists? | ✅ ready | Files prepared in `docs/official-image/backuppilot/`; open together with the library PR. |
@@ -50,9 +50,8 @@ The program is **free**. It costs maintenance commitment, not money. Docker buil
 
 ## 3. Blockers that need your decision
 
-### 3.1 License (required)
-Docker only accepts OSI-licensed software. The docs and image labels already say **MIT**, but the repository has no `LICENSE` file, so legally the code is "all rights reserved".
-→ **Action:** confirm MIT (or choose Apache-2.0) and add `LICENSE`.
+### 3.1 License ✅ resolved
+MIT, in `LICENSE`.
 
 ### 3.2 SHA-256 Git repository (very likely a blocker)
 `github.com/AshishG999/BackupPilot` was created with Git's newer **SHA-256 object format**, so commit IDs are 64 hex characters. The official-images `GitCommit:` field and the `bashbrew` build tool are documented and used everywhere with 40-hex SHA-1 commits; nothing indicates SHA-256 repositories are supported. Much other tooling is also unproven with SHA-256 repos: GitHub Actions checkout, Dependabot, many CI and security scanners.

@@ -136,3 +136,7 @@ internal/configio/    JSON export / import
 internal/notify/      webhook / Slack / Discord
 web/                  React + TypeScript + Vite + Tailwind UI (embedded via go:embed)
 ```
+
+## License
+
+[MIT](LICENSE). The image also contains PostgreSQL client tools (PostgreSQL License), the MariaDB client (GPL-2.0) and MongoDB Database Tools (Apache-2.0), each under its own license.
