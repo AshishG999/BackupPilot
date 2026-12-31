@@ -50,6 +50,8 @@ func DefaultPort(engine string) int {
 		return 3306
 	case "mongodb":
 		return 27017
+	case "redis":
+		return 6379
 	}
 	return 0
 }

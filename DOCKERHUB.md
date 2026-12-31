@@ -2,7 +2,7 @@
 
 **Simple, secure, self-hosted database backups in one small container.**
 
-Back up **PostgreSQL, MySQL, MariaDB and MongoDB** to **local disk, Amazon S3 (and R2 / MinIO / Wasabi / B2) or Google Cloud Storage**, on a schedule, with retention and automatic cloud storage tiering. You set it up in three steps from a clean web UI. No YAML, no 30 environment variables, no second database.
+Back up **PostgreSQL, MySQL, MariaDB, MongoDB and Redis / Valkey** to **local disk, Amazon S3 (and R2 / MinIO / Wasabi / B2) or Google Cloud Storage**, on a schedule, with retention and automatic cloud storage tiering. You set it up in three steps from a clean web UI. No YAML, no 30 environment variables, no second database.
 
 - 🐙 **Source & docs:** https://github.com/AshishG999/BackupPilot
 - 🏷️ **Tags:** `latest`, `1`, `1.0`, `1.0.2` · **Platforms:** `linux/amd64`, `linux/arm64` · **Base:** Alpine 3.25 · **Known CVEs:** 0 (Docker Scout)
@@ -27,7 +27,7 @@ Open **http://localhost:8080** and sign in as `admin` with the password from the
 
 Then create a backup plan in 3 steps:
 
-1. **Database:** paste a connection URL (`postgres://…`, `mysql://…`, `mongodb://…`) or enter host and credentials, then click **Test connection**.
+1. **Database:** paste a connection URL (`postgres://…`, `mysql://…`, `mongodb://…`, `redis://…`) or enter host and credentials, then click **Test connection**.
 2. **Storage:** a local folder, an S3 bucket or a GCS bucket. You can pick several; backups stream to all of them at once.
 3. **Schedule & retention:** Hourly · Twice a day · Daily · Weekly · Monthly · Yearly · Custom cron, plus how many backups to keep.
 
@@ -64,7 +64,7 @@ volumes:
 
 | | |
 |---|---|
-| **Databases** | PostgreSQL 9.2–18 (bundled `pg_dump` 14–18, **auto-matched to your server version**), MySQL 5.7–9, MariaDB, MongoDB 4.x–8.x |
+| **Databases** | PostgreSQL 9.2–18 (bundled `pg_dump` 14–18, **auto-matched to your server version**), MySQL 5.7–9, MariaDB, MongoDB 4.x–8.x, Redis 6+ and Valkey (built-in client, no extra tools) |
 | **Storage** | Local folder · Amazon S3 & S3-compatible (R2, MinIO, Wasabi, B2…) · Google Cloud Storage |
 | **Schedules** | Hourly, twice daily, daily, weekly, monthly, yearly, or any cron expression |
 | **Retention** | Keep last N · keep N days · smart GFS (daily / weekly / monthly / yearly). The newest good backup is **never** deleted |
@@ -143,6 +143,7 @@ zstd -d db.dump.zst
 pg_restore --clean --if-exists --no-owner -d mydb db.dump    # PostgreSQL
 mysql mydb < db.sql                                         # MySQL / MariaDB
 mongorestore --archive=db.archive --drop                    # MongoDB
+BP_REDIS_URL='redis://:pw@host:6379' backuppilot redis-restore -in db.redis.zst   # Redis / Valkey (also reads .zst/.gz/.enc directly)
 ```
 
 ---

@@ -169,6 +169,12 @@ func ParseURL(c *Conn) error {
 	if err != nil {
 		return fmt.Errorf("invalid URL: %w", err)
 	}
+	if c.Engine == "redis" {
+		if u.Scheme != "redis" && u.Scheme != "rediss" {
+			return fmt.Errorf("Redis URL must start with redis:// or rediss://")
+		}
+		return parseRedisURL(c, u)
+	}
 	switch u.Scheme {
 	case "postgres", "postgresql":
 		if c.Engine != "postgres" {

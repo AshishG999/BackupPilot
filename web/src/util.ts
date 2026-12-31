@@ -159,6 +159,7 @@ export const ENGINE_LABEL: Record<string, string> = {
   mysql: 'MySQL',
   mariadb: 'MariaDB',
   mongodb: 'MongoDB',
+  redis: 'Redis / Valkey',
 }
 
 export const DEST_LABEL: Record<string, string> = { local: 'Local disk', s3: 'Amazon S3 / compatible', gcs: 'Google Cloud Storage' }

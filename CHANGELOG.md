@@ -4,6 +4,16 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ## [Unreleased]
 
+### Added
+- **One-click restore:** every successful backup in History & restore has a Restore button. It restores into the plan's own database, reads the fastest stored copy (local disk first, archive storage classes last) and uses the plan's saved passphrase. The dialog shows exactly what will be overwritten and needs a single confirmation. Restoring into a different database is still available from the run's stored copies.
+- API: `GET /api/runs/{id}/quick-restore` (preview) and `POST /api/runs/{id}/quick-restore`.
+- **Redis and Valkey** sources (engine `redis`), by host and password, ACL user, or `redis://` / `rediss://` URL:
+  - Built-in client, no extra tools in the image: keys are read with `SCAN` + `DUMP` and restored with `RESTORE … REPLACE`, so backups work on managed services where `SYNC`/`--rdb` is blocked and restore over the network.
+  - Back up one database number or all of them; restore into the original numbers or one chosen number. TTLs are kept.
+  - Restore needs the same or a newer server version. Redis Cluster is not supported yet. The backup is not a point-in-time snapshot (keys changed during the backup may or may not be included).
+  - `backuppilot redis-restore` loads a backup without the web UI, reading the stored `.zst`/`.gz`/`.enc` file directly.
+- Database schema v2 (applied automatically on start): the sources table accepts the new engine.
+
 ## [1.0.2] - 2026-12-30
 
 ### Security

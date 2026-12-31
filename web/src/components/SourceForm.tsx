@@ -5,12 +5,13 @@ import type { Engine, Source, SourceConfig, TestResult } from '../types'
 import { Alert, cx, Field, Spinner, TestResultView } from '../ui'
 import { ENGINE_LABEL } from '../util'
 
-const DEFAULT_PORT: Record<Engine, number> = { postgres: 5432, mysql: 3306, mariadb: 3306, mongodb: 27017 }
+const DEFAULT_PORT: Record<Engine, number> = { postgres: 5432, mysql: 3306, mariadb: 3306, mongodb: 27017, redis: 6379 }
 const URL_EXAMPLE: Record<Engine, string> = {
   postgres: 'postgres://user:password@db-host:5432/mydb?sslmode=prefer',
   mysql: 'mysql://user:password@db-host:3306/mydb',
   mariadb: 'mariadb://user:password@db-host:3306/mydb',
   mongodb: 'mongodb://user:password@db-host:27017/?authSource=admin',
+  redis: 'redis://:password@cache-host:6379/0  (rediss:// for TLS)',
 }
 
 export default function SourceForm({ initial, onSaved, onCancel }: { initial?: Source; onSaved: (s: Source) => void; onCancel?: () => void }) {
@@ -60,7 +61,7 @@ export default function SourceForm({ initial, onSaved, onCancel }: { initial?: S
   const sslOptions =
     engine === 'postgres'
       ? [['', 'prefer (default)'], ['disable', 'disable'], ['require', 'require'], ['verify-full', 'verify-full']]
-      : engine === 'mongodb'
+      : engine === 'mongodb' || engine === 'redis'
         ? [['', 'off (default)'], ['require', 'TLS (no cert check)'], ['verify', 'TLS (verify cert)']]
         : [['', 'preferred (default)'], ['disable', 'disable'], ['required', 'required'], ['verify', 'verify cert']]
 
@@ -81,7 +82,7 @@ export default function SourceForm({ initial, onSaved, onCancel }: { initial?: S
               set({ port: DEFAULT_PORT[en], sslmode: '' })
             }}
           >
-            {(['postgres', 'mysql', 'mariadb', 'mongodb'] as Engine[]).map((x) => (
+            {(['postgres', 'mysql', 'mariadb', 'mongodb', 'redis'] as Engine[]).map((x) => (
               <option key={x} value={x}>
                 {ENGINE_LABEL[x]}
               </option>
@@ -108,7 +109,7 @@ export default function SourceForm({ initial, onSaved, onCancel }: { initial?: S
           <Field label="Connection URL" hint={initial?.url_redacted ? `Saved: ${initial.url_redacted} — leave empty to keep it` : 'Stored encrypted (AES-256-GCM). Never shown again.'}>
             <input className="input font-mono" value={url} onChange={(e) => (setUrl(e.target.value), setTest(null))} placeholder={URL_EXAMPLE[engine]} required={!initial?.url_redacted} autoComplete="off" spellCheck={false} />
           </Field>
-          <Field label="Database (optional)" hint={engine === 'mongodb' ? 'Only dump this database; empty = all databases' : 'Overrides the database in the URL'}>
+          <Field label="Database (optional)" hint={engine === 'mongodb' ? 'Only dump this database; empty = all databases' : engine === 'redis' ? 'Database number, e.g. 0; overrides the URL. Empty = all databases' : 'Overrides the database in the URL'}>
             <input className="input" value={cfg.database ?? ''} onChange={(e) => set({ database: e.target.value })} />
           </Field>
         </div>
@@ -120,18 +121,18 @@ export default function SourceForm({ initial, onSaved, onCancel }: { initial?: S
           <Field label="Port" className="sm:col-span-2">
             <input className="input" type="number" value={cfg.port ?? ''} onChange={(e) => set({ port: +e.target.value })} min={1} max={65535} />
           </Field>
-          <Field label="Username" className="sm:col-span-3" hint="A read-only user is enough for backups">
+          <Field label="Username" className="sm:col-span-3" hint={engine === 'redis' ? 'ACL user (optional). Empty = requirepass password only' : 'A read-only user is enough for backups'}>
             <input className="input" value={cfg.username ?? ''} onChange={(e) => set({ username: e.target.value })} autoComplete="off" />
           </Field>
           <Field label="Password" className="sm:col-span-3" hint={initial?.has_password ? 'Saved — leave empty to keep' : 'Stored encrypted'}>
             <input className="input" type="password" value={password} onChange={(e) => (setPassword(e.target.value), setTest(null))} autoComplete="new-password" placeholder={initial?.has_password ? '••••••••' : ''} />
           </Field>
           <Field
-            label="Database name"
+            label={engine === 'redis' ? 'Database number' : 'Database name'}
             className="sm:col-span-3"
-            hint={engine === 'postgres' ? 'Database to back up' : 'Leave empty to back up all databases'}
+            hint={engine === 'postgres' ? 'Database to back up' : engine === 'redis' ? 'e.g. 0. Leave empty to back up all databases' : 'Leave empty to back up all databases'}
           >
-            <input className="input" value={cfg.database ?? ''} onChange={(e) => set({ database: e.target.value })} required={engine === 'postgres'} />
+            <input className="input" value={cfg.database ?? ''} onChange={(e) => set({ database: e.target.value })} required={engine === 'postgres'} inputMode={engine === 'redis' ? 'numeric' : undefined} />
           </Field>
           <Field label="SSL / TLS" className="sm:col-span-3">
             <select className="input" value={cfg.sslmode ?? ''} onChange={(e) => set({ sslmode: e.target.value })}>

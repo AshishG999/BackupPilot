@@ -95,6 +95,8 @@ func (s *Server) Router() http.Handler {
 			r.Get("/runs", s.listRuns)
 			r.Get("/runs/{id}", s.getRun)
 			r.Post("/runs/{id}/cancel", s.cancelRun)
+			r.Get("/runs/{id}/quick-restore", s.previewQuickRestore)
+			r.Post("/runs/{id}/quick-restore", s.quickRestore)
 			r.Get("/artifacts", s.listArtifacts)
 			r.Get("/artifacts/{id}/download", s.downloadArtifact)
 			r.Post("/artifacts/{id}/restore", s.restoreArtifact)

@@ -1,7 +1,7 @@
 What is BackupPilot?
 ====================
 
-BackupPilot is a self-hosted web application that schedules and manages backups of PostgreSQL, MySQL, MariaDB and MongoDB databases. Backups are streamed (without temporary files) through zstd or gzip compression and optional AES-256-GCM encryption to a local volume, Amazon S3 or S3-compatible storage, or Google Cloud Storage. Retention policies (keep last N, keep N days, daily/weekly/monthly/yearly) and cloud storage-class tiering are managed from the same interface.
+BackupPilot is a self-hosted web application that schedules and manages backups of PostgreSQL, MySQL, MariaDB, MongoDB and Redis/Valkey databases. Backups are streamed (without temporary files) through zstd or gzip compression and optional AES-256-GCM encryption to a local volume, Amazon S3 or S3-compatible storage, or Google Cloud Storage. Retention policies (keep last N, keep N days, daily/weekly/monthly/yearly) and cloud storage-class tiering are managed from the same interface.
 
 > [github.com/AshishG999/BackupPilot](https://github.com/AshishG999/BackupPilot)
 
@@ -104,7 +104,7 @@ $ docker run -d --user 10001:10001 -v "$PWD/data":/data -v "$PWD/backups":/backu
 Bundled client tools
 --------------------
 
-The image contains `pg_dump`/`pg_restore` for PostgreSQL 14 to 18 (17 and 18 from Alpine packages, 14 to 16 built from the official PostgreSQL source), the MariaDB client (used for both MySQL and MariaDB) from Alpine, and MongoDB Database Tools. For PostgreSQL, the client matching the server's major version is selected automatically, which avoids version mismatch errors.
+The image contains `pg_dump`/`pg_restore` for PostgreSQL 14 to 18 (17 and 18 from Alpine packages, 14 to 16 built from the official PostgreSQL source), the MariaDB client (used for both MySQL and MariaDB) from Alpine, and MongoDB Database Tools. Redis and Valkey are backed up by a client built into BackupPilot, so they need no extra tools. For PostgreSQL, the client matching the server's major version is selected automatically, which avoids version mismatch errors.
 
 Restoring backups without BackupPilot
 -------------------------------------

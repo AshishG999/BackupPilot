@@ -5,6 +5,7 @@ import { get, post } from '../api'
 import type { Artifact, Plan, Run, Source } from '../types'
 import { Alert, Badge, Empty, Field, Modal, PageHeader, Spinner, useLoad, useToast } from '../ui'
 import { bytes, dateTime, duration, ago } from '../util'
+import { QuickRestoreButton, canQuickRestore } from '../components/QuickRestore'
 
 export default function Runs() {
   const [params, setParams] = useSearchParams()
@@ -29,7 +30,7 @@ export default function Runs() {
 
   return (
     <div>
-      <PageHeader title="History & restore" desc="Every backup and restore run, with logs. Open a backup to download or restore it." />
+      <PageHeader title="History & restore" desc="Every backup and restore run, with logs. Click Restore to put a backup back into its database, or open a run for more options." />
       <div className="mb-4 flex flex-wrap gap-2">
         <select className="input w-auto" value={planId} onChange={(e) => setFilter('plan', e.target.value)}>
           <option value="">All plans</option>
@@ -62,6 +63,7 @@ export default function Runs() {
                   <th className="th">Duration</th>
                   <th className="th">Size</th>
                   <th className="th">Type</th>
+                  <th className="th"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -83,6 +85,7 @@ export default function Runs() {
                     <td className="td text-xs text-slate-500">
                       {r.kind} · {r.trigger}
                     </td>
+                    <td className="td text-right">{canQuickRestore(r) && <QuickRestoreButton run={r} onStarted={(id) => (reload(), setOpenRun(id))} />}</td>
                   </tr>
                 ))}
               </tbody>
@@ -101,12 +104,12 @@ export default function Runs() {
           </div>
         </>
       )}
-      <RunDetail id={openRun} onClose={() => (setOpenRun(null), reload())} />
+      <RunDetail id={openRun} onClose={() => (setOpenRun(null), reload())} onOpen={setOpenRun} />
     </div>
   )
 }
 
-function RunDetail({ id, onClose }: { id: number | null; onClose: () => void }) {
+function RunDetail({ id, onClose, onOpen }: { id: number | null; onClose: () => void; onOpen: (id: number) => void }) {
   const toast = useToast()
   const [run, setRun] = useState<Run | null>(null)
   const [restoring, setRestoring] = useState<Artifact | null>(null)
@@ -149,6 +152,11 @@ function RunDetail({ id, onClose }: { id: number | null; onClose: () => void }) 
             <span className="text-sm text-slate-500">
               {run.kind} · {run.trigger} · {dateTime(run.started_at)} · {duration(run.duration_ms)}
             </span>
+            {canQuickRestore(run) && (
+              <div className="ml-auto">
+                <QuickRestoreButton run={run} onStarted={onOpen} />
+              </div>
+            )}
             {run.status === 'running' && (
               <button className="btn-secondary ml-auto px-2.5 py-1 text-xs" onClick={cancel}>
                 <Ban className="h-3.5 w-3.5" /> Cancel
@@ -167,6 +175,7 @@ function RunDetail({ id, onClose }: { id: number | null; onClose: () => void }) 
           {run.kind === 'backup' && run.artifacts && run.artifacts.length > 0 && (
             <div>
               <h3 className="mb-2 text-sm font-semibold">Stored copies</h3>
+              <p className="mb-2 text-xs text-slate-500">Use Restore on a copy to choose a different target database or copy.</p>
               <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
                 {run.artifacts.map((a) => (
                   <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm">
@@ -246,7 +255,9 @@ function RestoreDialog({ artifact, run, onClose }: { artifact: Artifact; run: Ru
     <Modal open onClose={onClose} title="Restore backup">
       <div className="space-y-4">
         <Alert kind="warn" title="This overwrites data">
-          Tables/collections contained in the backup are dropped and recreated in the target database. Consider restoring into a new, empty database first.
+          {run.engine === 'redis'
+            ? 'Keys in the backup replace keys with the same name in the target; other keys are kept. Consider restoring into an empty database number first.'
+            : 'Tables/collections contained in the backup are dropped and recreated in the target database. Consider restoring into a new, empty database first.'}
         </Alert>
         <Field label="Restore into">
           <select className="input" value={target} onChange={(e) => setTarget(+e.target.value)}>
@@ -258,7 +269,7 @@ function RestoreDialog({ artifact, run, onClose }: { artifact: Artifact; run: Ru
             ))}
           </select>
         </Field>
-        <Field label="Target database name (optional)" hint="Override the database configured on the source, e.g. restore into “myapp_restore”. The database must already exist.">
+        <Field label="Target database name (optional)" hint={run.engine === 'redis' ? 'Put every key into this database number instead of the original ones, e.g. 1.' : 'Override the database configured on the source, e.g. restore into “myapp_restore”. The database must already exist.'}>
           <input className="input" value={db} onChange={(e) => setDb(e.target.value)} placeholder={tgt?.config.database || ''} />
         </Field>
         {run.encrypted && (

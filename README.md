@@ -1,7 +1,7 @@
 # BackupPilot
 
 **Simple, secure, self-hosted database backups in one small container.**
-Back up PostgreSQL, MySQL, MariaDB and MongoDB to local disk, Amazon S3 (and R2/MinIO/Wasabi/B2) or Google Cloud Storage, on a schedule, with retention and cloud cost-tiering. You set it up in three steps from a web UI.
+Back up PostgreSQL, MySQL, MariaDB, MongoDB and Redis/Valkey to local disk, Amazon S3 (and R2/MinIO/Wasabi/B2) or Google Cloud Storage, on a schedule, with retention and cloud cost-tiering. You set it up in three steps from a web UI.
 
 1. **Database:** paste a connection URL or enter host and credentials, then click **Test connection**.
 2. **Storage:** local folder, S3 or GCS. Pick one or several.
@@ -63,7 +63,7 @@ docker run -d --name backuppilot -p 127.0.0.1:8080:8080 \
 
 ## Features
 
-- **Engines:** PostgreSQL 9.2–18 (`pg_dump` 14, 15, 16, 17 and 18 bundled; the version is **auto-matched** to the server), MySQL 5.7–9, MariaDB, MongoDB 4.x–8.x.
+- **Engines:** PostgreSQL 9.2–18 (`pg_dump` 14, 15, 16, 17 and 18 bundled; the version is **auto-matched** to the server), MySQL 5.7–9, MariaDB, MongoDB 4.x–8.x, Redis 6+ and Valkey 7.2+ (built-in client using SCAN/DUMP/RESTORE, so it also works where `SYNC` is blocked; restore into the same or a newer version; Redis Cluster is not supported yet).
 - **Streaming pipeline:** `dump → zstd/gzip → optional AES-256-GCM → SHA-256 → every destination at once`. No temp files, so a 200 GB database doesn't need 200 GB of container disk.
 - **Destinations:** local folder (atomic `.partial` → rename), S3 and S3-compatible (multipart, any storage class, IAM role support), GCS (resumable upload, storage classes).
 - **Cloud cost-tiering:** upload directly to e.g. `STANDARD_IA` / `GLACIER_IR` / `NEARLINE`, **and/or** apply a bucket lifecycle rule such as "after 30 days → IA, after 90 → Glacier IR, delete after 365". The rule is scoped to the backup prefix, and other bucket rules are preserved.
@@ -106,6 +106,7 @@ zstd -d shop.dump.zst
 pg_restore --clean --if-exists --no-owner -d shop shop.dump      # PostgreSQL (custom format)
 mysql shop < shop.sql                                            # MySQL/MariaDB
 mongorestore --archive=shop.archive --drop                       # MongoDB
+BP_REDIS_URL='redis://:password@cache:6379' backuppilot redis-restore -in cache.redis.zst   # Redis/Valkey (also reads .zst/.gz/.enc directly)
 ```
 
 ## Development

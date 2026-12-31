@@ -18,7 +18,7 @@ import (
 
 // Conn is the fully resolved connection info for a source (secrets included).
 type Conn struct {
-	Engine     string // postgres | mysql | mariadb | mongodb
+	Engine     string // postgres | mysql | mariadb | mongodb | redis
 	Mode       string // url | fields
 	URL        string
 	Host       string
@@ -66,6 +66,8 @@ func Get(name string, o Options) (Engine, error) {
 		return &MySQL{}, nil
 	case "mongodb":
 		return &Mongo{}, nil
+	case "redis":
+		return &Redis{}, nil
 	}
 	return nil, fmt.Errorf("unsupported engine %q", name)
 }
@@ -106,6 +108,8 @@ func Hints(c *Conn, err error) []string {
 		}
 	case strings.Contains(msg, "timeout") || strings.Contains(msg, "deadline exceeded") || strings.Contains(msg, "i/o timeout"):
 		h = append(h, "Connection timed out: a firewall / security group / cloud network rule is probably blocking the BackupPilot host's IP.")
+	case strings.Contains(msg, "wrongpass") || strings.Contains(msg, "noauth"):
+		h = append(h, "Redis rejected the credentials. Use the password from requirepass, or an ACL username and password.")
 	case strings.Contains(msg, "password authentication failed") || strings.Contains(msg, "access denied") || strings.Contains(msg, "authentication failed") || strings.Contains(msg, "auth error"):
 		h = append(h, "The server rejected the credentials. Check username/password (and for MongoDB the auth database, usually \"admin\").")
 	case strings.Contains(msg, "pg_hba.conf"):

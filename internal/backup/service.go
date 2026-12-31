@@ -331,7 +331,7 @@ func (s *Service) runBackup(ctx context.Context, run *store.Run, p *store.Plan, 
 
 	// File name: <plan-slug>/<plan-slug>_<UTC timestamp><ext>[.zst][.enc]
 	stamp := run.StartedAt.UTC().Format("20060102-150405Z")
-	extByEngine := map[string]string{"postgres": ".dump", "mysql": ".sql", "mariadb": ".sql", "mongodb": ".archive"}
+	extByEngine := map[string]string{"postgres": ".dump", "mysql": ".sql", "mariadb": ".sql", "mongodb": ".archive", "redis": ".redis"}
 	_, cext, err := compressWriter(io.Discard, p.Compression)
 	if err != nil {
 		fail(err)
@@ -510,6 +510,9 @@ func restoreHint(eng, comp string, enc bool) string {
 	var steps []string
 	if enc {
 		steps = append(steps, "backuppilot decrypt -in FILE -out FILE.dec  (passphrase via BP_PASSPHRASE env)")
+	}
+	if eng == "redis" {
+		return "BP_PASSPHRASE=... BP_REDIS_URL=redis://[:PASSWORD@]HOST:6379 backuppilot redis-restore -in FILE  (handles .zst/.gz/.enc itself)"
 	}
 	switch comp {
 	case "zstd", "":

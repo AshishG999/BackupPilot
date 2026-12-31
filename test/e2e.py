@@ -58,6 +58,18 @@ def s3keys(prefix):
     return re.findall(r"<Key>([^<]+)</Key>", s3get(f"/backups?list-type=2&prefix={prefix}"))
 
 
+R = "redis-cli -a 'redis pw' --no-auth-warning"
+V = "valkey-cli --user backup --pass bk-pw --no-auth-warning"
+
+
+def redis_seed(cli, n):
+    """n string keys + one of every other type + a key with a TTL, in db0; 50 keys in db3."""
+    script = ("for i=1,ARGV[1] do redis.call('SET','k:'..i,i) end "
+              "redis.call('HSET','h','a','1','b','2') redis.call('RPUSH','l','x','y','z') redis.call('SADD','s','m1','m2') "
+              "redis.call('ZADD','z',1,'one',2,'two') redis.call('XADD','st','*','f','v') redis.call('SET','ttl','v','EX',86400) return 1")
+    return sh(cli[0], f"{cli[1]} EVAL \"{script}\" 0 {n} && {cli[1]} -n 3 EVAL \"for i=1,50 do redis.call('SET','d3:'..i,i) end return 1\" 0")
+
+
 def wait_ready():
     for _ in range(90):
         ok = all([
@@ -67,6 +79,8 @@ def wait_ready():
             "alive" in sh("mariadb", "mariadb-admin ping -uroot -pmariapw 2>/dev/null"),
             "1" in sh("mongo", "mongosh -u root -p 'mongo pw!' --quiet --eval 'db.runCommand({ping:1}).ok'"),
             "ListBucketResult" in s3get("/backups?list-type=2"),
+            "PONG" in sh("redis", f"{R} ping"),
+            "PONG" in sh("valkey", f"{V} ping"),
         ])
         if ok:
             return
@@ -93,6 +107,8 @@ def main():
     sh("mysql", "mysql -uroot -p\"$MYSQL_ROOT_PASSWORD\" shop -e \"create table items(id int primary key auto_increment, name varchar(50)); insert into items(name) values ('a'),('b'),('c'),('d');\"")
     sh("mariadb", "mariadb -uroot -pmariapw shop -e \"create table t(id int primary key); insert into t values (1),(2),(3);\"")
     sh("mongo", "mongosh -u root -p 'mongo pw!' --quiet --eval 'db.getSiblingDB(\"shop\").products.insertMany([...Array(500).keys()].map(i=>({i, name:\"p\"+i})))'")
+    redis_seed(("redis", R), 2000)
+    redis_seed(("valkey", V), 1000)
 
     print("== auth & security")
     s, _ = req("GET", "/plans")
@@ -125,6 +141,8 @@ def main():
         ("mysql", "mysql", {"mode": "fields", "host": "mysql", "port": 3306, "username": "root", "database": "shop"}, {"password": "my\"sql pw"}),
         ("mariadb", "mariadb", {"mode": "url"}, {"url": "mariadb://root:mariapw@mariadb:3306/shop"}),
         ("mongo", "mongodb", {"mode": "url", "database": "shop"}, {"url": "mongodb://root:mongo%20pw%21@mongo:27017/?authSource=admin"}),
+        ("redis", "redis", {"mode": "fields", "host": "redis", "port": 6379}, {"password": "redis pw"}),
+        ("valkey", "redis", {"mode": "url"}, {"url": "redis://backup:bk-pw@valkey:6379"}),
     ]
     for name, eng, cfg, sec in defs:
         s, r = req("POST", "/sources/test", {"name": name, "engine": eng, "config": cfg, "secrets": sec})
@@ -168,6 +186,8 @@ def main():
         ("mariadb", "mariadb", [local], "zstd", False),
         ("mongo", "mongo", [local, s3], "zstd", False),
         ("partial", "mariadb", [local, broken], "zstd", False),
+        ("redis", "redis", [local, s3], "zstd", True),
+        ("valkey", "valkey", [s3], "gzip", False),
     ]
     for name, src, dests, comp, enc in pdefs:
         body = {"name": name, "source_id": srcs[src], "destination_ids": dests, "enabled": True, "schedule_preset": "daily", "cron_expr": "0 3 * * *",
@@ -183,9 +203,12 @@ def main():
     s, r = req("POST", f"/plans/{plans['pg17']}/run")
     check("concurrent run of same plan refused", s == 409, (s, r))
     results = {n: wait_run(rid) for n, rid in runs.items()}
-    for name in ["pg16-enc", "pg17", "mysql", "mariadb", "mongo"]:
+    for name in ["pg16-enc", "pg17", "mysql", "mariadb", "mongo", "redis", "valkey"]:
         r = results[name]
         check(f"backup {name}: {r['status']} {r['size_bytes']}B via {r['client_tool'][:40]}", r["status"] == "success", r.get("error") or r.get("log", "")[-800:])
+    check("redis/valkey versions detected", results["redis"]["server_version"].startswith("Redis 7.4") and results["valkey"]["server_version"].startswith("Valkey 8"),
+          (results["redis"]["server_version"], results["valkey"]["server_version"]))
+    check("redis log counts keys per database", "db0: 2006 keys" in results["redis"]["log"] and "db3: 50 keys" in results["redis"]["log"], results["redis"]["log"][-500:])
     check("pg16 server used pg_dump 16, pg17 used pg_dump 17",
           "16." in results["pg16-enc"]["client_tool"] and "17." in results["pg17"]["client_tool"], (results["pg16-enc"]["client_tool"], results["pg17"]["client_tool"]))
     pr = results["partial"]
@@ -241,13 +264,50 @@ def main():
     cnt = sh("mongo", "mongosh -u root -p 'mongo pw!' --quiet --eval 'db.getSiblingDB(\"shop\").products.countDocuments()'")
     check(f"mongodb restore ({rr['status']}, docs={cnt})", rr["status"] == "success" and cnt == "500", rr.get("log", "")[-800:])
 
+    print("== one-click restore")
+    rid = results["pg16-enc"]["id"]
+    s, q = req("GET", f"/runs/{rid}/quick-restore")
+    check("quick restore targets the plan's source, prefers local copy", s == 200 and q["source_name"] == "pg16" and q["destination_name"] == "local" and q["encrypted"], q)
+    s, r = req("POST", f"/runs/{rid}/quick-restore", {"source_id": srcs["mysql"]})
+    check("quick restore rejects a stale target", s == 400, r)
+    s, r = req("GET", f"/runs/{rr['id']}/quick-restore")
+    check("restore runs cannot be quick-restored", s == 400, r)
+    sh("pg16", "psql -U postgres -d shop -c 'delete from items where id > 10'")
+    s, r = req("POST", f"/runs/{rid}/quick-restore", {"source_id": q["source_id"]})
+    rr = wait_run(r["run_id"])
+    cnt = sh("pg16", "psql -U postgres -d shop -tAc 'select count(*) from items'")
+    check(f"one-click encrypted postgres restore ({rr['status']}, rows={cnt})", rr["status"] == "success" and cnt == "5000", rr.get("log", "")[-800:])
+
+    print("== redis / valkey restore")
+    sh("redis", f"{R} FLUSHALL")
+    s, q = req("GET", f"/runs/{results['redis']['id']}/quick-restore")
+    s, r = req("POST", f"/runs/{results['redis']['id']}/quick-restore", {"source_id": q["source_id"]})
+    rr = wait_run(r["run_id"])
+    got = [sh("redis", f"{R} {c}") for c in ("DBSIZE", "-n 3 DBSIZE", "HGET h b", "LRANGE l 0 -1", "ZSCORE z two", "XLEN st", "TTL ttl", "GET k:1999")]
+    check(f"one-click encrypted redis restore ({rr['status']}, {got[:2]})",
+          rr["status"] == "success" and got[0] == "2006" and got[1] == "50" and got[2] == "2" and got[3].split() == ["x", "y", "z"] and got[4] == "2" and got[5] == "1"
+          and 80000 < int(got[6] or 0) <= 86400 and got[7] == "1999", (got, rr.get("log", "")[-500:]))
+    sh("valkey", f"{V} FLUSHALL")
+    art = results["valkey"]["artifacts"][0]
+    s, r = req("POST", f"/artifacts/{art['id']}/restore", {"target_source_id": srcs["valkey"], "target_database": "5", "passphrase": "", "confirm": "valkey"})
+    rr = wait_run(r["run_id"])
+    got = [sh("valkey", f"{V} {c}") for c in ("DBSIZE", "-n 5 DBSIZE")]
+    check(f"valkey ACL-user restore from S3 into db 5 ({rr['status']}, {got})", rr["status"] == "success" and got == ["0", "1056"], rr.get("log", "")[-500:])
+    enc = results["redis"]
+    off = sh("backuppilot", f"BP_PASSPHRASE='correct horse battery staple' BP_REDIS_URL='redis://:redis%20pw@redis:6379' "
+                           f"backuppilot redis-restore -db 9 -in /backups/e2e/{enc['filename']} 2>&1")
+    got = sh("redis", f"{R} -n 9 DBSIZE")
+    check(f"offline redis-restore CLI ({got})", got == "2056" and "restored 2056 keys" in off, off[-300:])
+    s, r = req("POST", "/sources/test", {"name": "x", "engine": "redis", "config": {"mode": "fields", "host": "redis", "port": 6379}, "secrets": {"password": "wrong"}})
+    check("redis wrong password gives credential hint", not r["ok"] and any("Redis rejected" in h for h in r.get("hints", [])), r)
+
     print("== config export / import")
     s, r = req("POST", "/config/export", {"include_secrets": True, "passphrase": "short"})
     check("secret export requires strong passphrase", s == 400, r)
     s, doc = req("POST", "/config/export", {"include_secrets": True, "passphrase": "export-passphrase-123"})
     check("encrypted export has no plaintext secrets", s == 200 and doc["encrypted"] and "secret17" not in json.dumps(doc) and "testsecret" not in json.dumps(doc), str(doc)[:200])
     s, plain = req("POST", "/config/export", {"include_secrets": False, "passphrase": ""})
-    check("plain export without secrets", s == 200 and "secret17" not in json.dumps(plain) and len(plain["data"]["plans"]) == 6, str(plain)[:300])
+    check("plain export without secrets", s == 200 and "secret17" not in json.dumps(plain) and len(plain["data"]["plans"]) == 8, str(plain)[:300])
     s, r = req("POST", "/config/import", {"document": doc, "passphrase": "wrong-passphrase!!", "mode": "merge"})
     check("import with wrong passphrase rejected", s == 400, r)
     s, r = req("POST", "/config/import", {"document": doc, "passphrase": "export-passphrase-123", "mode": "replace"})

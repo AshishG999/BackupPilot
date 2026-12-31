@@ -1,4 +1,4 @@
-export type Engine = 'postgres' | 'mysql' | 'mariadb' | 'mongodb'
+export type Engine = 'postgres' | 'mysql' | 'mariadb' | 'mongodb' | 'redis'
 export type DestType = 'local' | 's3' | 'gcs'
 
 export interface SourceConfig {

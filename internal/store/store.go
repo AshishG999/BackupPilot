@@ -143,6 +143,23 @@ CREATE TABLE settings (
   value TEXT NOT NULL
 );
 `,
+	// v2: allow the redis engine (Redis and Valkey). SQLite cannot alter a CHECK constraint,
+	// so the table is rebuilt (foreign keys are switched off around migrations, see migrate).
+	`
+CREATE TABLE sources_new (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  engine TEXT NOT NULL CHECK (engine IN ('postgres','mysql','mariadb','mongodb','redis')),
+  config_json TEXT NOT NULL DEFAULT '{}',
+  secret_enc BLOB,
+  server_version TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+INSERT INTO sources_new SELECT id,name,engine,config_json,secret_enc,server_version,created_at,updated_at FROM sources;
+DROP TABLE sources;
+ALTER TABLE sources_new RENAME TO sources;
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {
@@ -153,6 +170,15 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err := s.DB.QueryRowContext(ctx, `SELECT COALESCE(MAX(version),0) FROM schema_migrations`).Scan(&cur); err != nil {
 		return err
 	}
+	if cur >= len(migrations) {
+		return nil
+	}
+	// Table rebuilds need foreign keys off; the pragma is ignored inside a transaction,
+	// and the pool has a single connection, so it applies to the migration transactions.
+	if _, err := s.DB.ExecContext(ctx, `PRAGMA foreign_keys=OFF`); err != nil {
+		return err
+	}
+	defer s.DB.ExecContext(context.Background(), `PRAGMA foreign_keys=ON`)
 	for i := cur; i < len(migrations); i++ {
 		tx, err := s.DB.BeginTx(ctx, nil)
 		if err != nil {
@@ -165,6 +191,15 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)`, i+1, time.Now().Unix()); err != nil {
 			tx.Rollback()
 			return err
+		}
+		var bad int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM pragma_foreign_key_check`).Scan(&bad); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if bad > 0 {
+			tx.Rollback()
+			return fmt.Errorf("migration %d: %d foreign key violations", i+1, bad)
 		}
 		if err := tx.Commit(); err != nil {
 			return err

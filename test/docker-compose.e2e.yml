@@ -28,6 +28,13 @@ services:
   mongo:
     image: mongo:8.0
     environment: { MONGO_INITDB_ROOT_USERNAME: root, MONGO_INITDB_ROOT_PASSWORD: "mongo pw!" }
+  redis:
+    image: redis:7.4
+    command: ["redis-server", "--requirepass", "redis pw", "--save", ""]
+  valkey:
+    image: valkey/valkey:8
+    # ACL user only (default user disabled), to test username + password auth
+    command: ["valkey-server", "--user", "default", "off", "--user", "backup", "on", ">bk-pw", "~*", "&*", "+@all", "--save", ""]
   s3:
     build: { context: .., dockerfile: test/s3server/Dockerfile }
     image: backuppilot-s3server:test

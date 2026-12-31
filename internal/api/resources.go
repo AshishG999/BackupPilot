@@ -119,9 +119,9 @@ func validateSource(req *sourceReq) (*engine.Conn, error) {
 		return nil, badRequest("name is required (max 80 characters)")
 	}
 	switch req.Engine {
-	case "postgres", "mysql", "mariadb", "mongodb":
+	case "postgres", "mysql", "mariadb", "mongodb", "redis":
 	default:
-		return nil, badRequest("engine must be postgres, mysql, mariadb or mongodb")
+		return nil, badRequest("engine must be postgres, mysql, mariadb, mongodb or redis")
 	}
 	if req.Config.Mode == "url" {
 		req.Config.Host, req.Config.Port, req.Config.Username = "", 0, ""
@@ -778,6 +778,44 @@ func (s *Server) restoreArtifact(w http.ResponseWriter, r *http.Request) {
 	}
 	runID, err := s.Backup.Restore(backup.RestoreRequest{ArtifactID: idParam(r), TargetSourceID: target.ID,
 		TargetDatabase: strings.TrimSpace(req.TargetDatabase), Passphrase: req.Passphrase})
+	if err != nil {
+		fail(w, badRequest(err.Error()))
+		return
+	}
+	writeJSON(w, 202, map[string]int64{"run_id": runID})
+}
+
+// previewQuickRestore shows what a one-click restore of a backup run would overwrite.
+func (s *Server) previewQuickRestore(w http.ResponseWriter, r *http.Request) {
+	q, err := s.Backup.PlanQuickRestore(r.Context(), idParam(r))
+	if err != nil {
+		fail(w, badRequest(err.Error()))
+		return
+	}
+	writeJSON(w, 200, q)
+}
+
+// quickRestore restores a backup run into its plan's own database using the fastest stored copy
+// and the plan's saved passphrase. The client echoes the previewed source id, so a plan edited
+// between preview and click is rejected instead of restoring somewhere unexpected.
+func (s *Server) quickRestore(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		SourceID int64 `json:"source_id"`
+	}
+	if err := decode(r, &req); err != nil {
+		fail(w, err)
+		return
+	}
+	q, err := s.Backup.PlanQuickRestore(r.Context(), idParam(r))
+	if err != nil {
+		fail(w, badRequest(err.Error()))
+		return
+	}
+	if req.SourceID != q.SourceID {
+		fail(w, badRequest("the plan's database changed since you opened this dialog: reopen it and try again"))
+		return
+	}
+	runID, err := s.Backup.Restore(backup.RestoreRequest{ArtifactID: q.ArtifactID, TargetSourceID: q.SourceID})
 	if err != nil {
 		fail(w, badRequest(err.Error()))
 		return

@@ -2,6 +2,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -16,11 +18,15 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"github.com/klauspost/compress/gzip"
+	"github.com/klauspost/compress/zstd"
+
 	"backuppilot/internal/api"
 	"backuppilot/internal/auth"
 	"backuppilot/internal/backup"
 	"backuppilot/internal/config"
 	"backuppilot/internal/configio"
+	"backuppilot/internal/engine"
 	"backuppilot/internal/notify"
 	"backuppilot/internal/scheduler"
 	"backuppilot/internal/secure"
@@ -44,6 +50,8 @@ func main() {
 		err = resetPassword()
 	case "decrypt":
 		err = decrypt(os.Args[2:])
+	case "redis-restore":
+		err = redisRestore(os.Args[2:])
 	case "healthcheck":
 		err = healthcheck()
 	case "version", "--version", "-v":
@@ -67,6 +75,10 @@ Usage:
   backuppilot [serve]          start the web server and scheduler (default)
   backuppilot reset-password   generate a new admin password (forces change on next login)
   backuppilot decrypt -in FILE -out FILE   decrypt an encrypted backup (passphrase from $BP_PASSPHRASE or prompt)
+  backuppilot redis-restore -url redis://HOST:6379 [-in FILE] [-db N]
+                               load a .redis backup into Redis/Valkey; .zst/.gz/.enc files are
+                               handled directly (passphrase from $BP_PASSPHRASE)
+                               (the URL can also come from $BP_REDIS_URL, to keep the password out of argv)
   backuppilot healthcheck      exit 0 if the server answers on /healthz
   backuppilot version
 `)
@@ -288,6 +300,70 @@ func decrypt(args []string) error {
 	}
 	_, err = io.Copy(w, dr)
 	return err
+}
+
+func redisRestore(args []string) error {
+	fs := flag.NewFlagSet("redis-restore", flag.ExitOnError)
+	u := fs.String("url", os.Getenv("BP_REDIS_URL"), "redis:// or rediss:// URL of the target server")
+	in := fs.String("in", "", "backup file as stored, e.g. x.redis.zst.enc (default stdin)")
+	db := fs.String("db", "", "put every key into this database number (default: the original ones)")
+	fs.Parse(args)
+	if *u == "" {
+		return errors.New("set -url or $BP_REDIS_URL")
+	}
+	c := &engine.Conn{Engine: "redis", Mode: "url", URL: *u}
+	if err := engine.ParseURL(c); err != nil {
+		return err
+	}
+	if *db != "" {
+		c.Database = *db
+	}
+	var src io.Reader = os.Stdin
+	if *in != "" {
+		f, err := os.Open(*in)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		src = f
+	}
+	r, err := openBackupStream(src)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return (&engine.Redis{}).Restore(ctx, c, r, os.Stderr)
+}
+
+// openBackupStream undoes BackupPilot encryption (passphrase from $BP_PASSPHRASE) and
+// zstd/gzip compression, detected from the stream's first bytes, so a stored file can be
+// used as is.
+func openBackupStream(src io.Reader) (io.Reader, error) {
+	br := bufio.NewReader(src)
+	if head, _ := br.Peek(6); string(head) == "BPENC1" {
+		pass := os.Getenv("BP_PASSPHRASE")
+		if pass == "" {
+			return nil, errors.New("the backup is encrypted: set the passphrase in $BP_PASSPHRASE")
+		}
+		dr, err := secure.NewDecryptReader(br, pass)
+		if err != nil {
+			return nil, err
+		}
+		br = bufio.NewReader(dr)
+	}
+	head, _ := br.Peek(4)
+	switch {
+	case bytes.Equal(head, []byte{0x28, 0xb5, 0x2f, 0xfd}):
+		zr, err := zstd.NewReader(br)
+		if err != nil {
+			return nil, err
+		}
+		return zr.IOReadCloser(), nil
+	case len(head) >= 2 && head[0] == 0x1f && head[1] == 0x8b:
+		return gzip.NewReader(br)
+	}
+	return br, nil
 }
 
 func healthcheck() error {
