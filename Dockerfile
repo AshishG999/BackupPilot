@@ -29,7 +29,7 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY web/embed.go ./web/
 COPY --from=web /web/dist ./web/dist
-ARG BACKUPPILOT_VERSION=1.0.2
+ARG BACKUPPILOT_VERSION=1.1.0
 ARG TARGETOS TARGETARCH
 RUN set -eux; \
 	CGO_ENABLED=0 GOOS="${TARGETOS:-linux}" GOARCH="${TARGETARCH:-$(go env GOARCH)}" \

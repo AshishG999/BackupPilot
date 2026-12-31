@@ -4,6 +4,8 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-31
+
 ### Added
 - **One-click restore:** every successful backup in History & restore has a Restore button. It restores into the plan's own database, reads the fastest stored copy (local disk first, archive storage classes last) and uses the plan's saved passphrase. The dialog shows exactly what will be overwritten and needs a single confirmation. Restoring into a different database is still available from the run's stored copies.
 - API: `GET /api/runs/{id}/quick-restore` (preview) and `POST /api/runs/{id}/quick-restore`.
@@ -81,7 +83,8 @@ All notable changes are documented here. This project follows [Semantic Versioni
   - CSRF protection and a strict Content-Security-Policy.
 - **Platforms:** `linux/amd64` and `linux/arm64` images.
 
-[Unreleased]: https://github.com/AshishG999/BackupPilot/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/AshishG999/BackupPilot/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/AshishG999/BackupPilot/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/AshishG999/BackupPilot/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/AshishG999/BackupPilot/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/AshishG999/BackupPilot/releases/tag/v1.0.0

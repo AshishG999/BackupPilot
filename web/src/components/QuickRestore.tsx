@@ -64,7 +64,7 @@ function QuickRestoreDialog({ run, onClose, onStarted }: { run: Run; onClose: ()
   }
 
   return (
-    <div onClick={(e) => e.stopPropagation()}>
+    <div className="text-left font-normal" onClick={(e) => e.stopPropagation()}>
       <Modal open onClose={onClose} title="Restore backup">
         {loadError ? (
           <div className="space-y-4">

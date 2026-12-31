@@ -5,7 +5,7 @@
 Back up **PostgreSQL, MySQL, MariaDB, MongoDB and Redis / Valkey** to **local disk, Amazon S3 (and R2 / MinIO / Wasabi / B2) or Google Cloud Storage**, on a schedule, with retention and automatic cloud storage tiering. You set it up in three steps from a clean web UI. No YAML, no 30 environment variables, no second database.
 
 - 🐙 **Source & docs:** https://github.com/AshishG999/BackupPilot
-- 🏷️ **Tags:** `latest`, `1`, `1.0`, `1.0.2` · **Platforms:** `linux/amd64`, `linux/arm64` · **Base:** Alpine 3.25 · **Known CVEs:** 0 (Docker Scout)
+- 🏷️ **Tags:** `latest`, `1`, `1.1`, `1.1.0` · **Platforms:** `linux/amd64`, `linux/arm64` · **Base:** Alpine 3.25 · **Known CVEs:** 0 (Docker Scout)
 
 ---
 
